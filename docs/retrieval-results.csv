@@ -1,0 +1,241 @@
+comparison_id,run_id,dataset_revision,variant,case_id,status,recall_at_5,mrr_at_5,positions,elapsed_ms
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR01,passed,1.0,1.0,"{""HR01"": 1}",8.453702997940127
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR02,passed,1.0,1.0,"{""HR02"": 1}",8.971191997261485
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR03,passed,1.0,1.0,"{""HR03"": 1}",6.680031998257618
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR04,passed,1.0,1.0,"{""HR04"": 1}",10.81239899940556
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR05,passed,1.0,1.0,"{""HR05"": 1}",7.895563998317812
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR06,passed,1.0,1.0,"{""HR06"": 1}",9.242744999937713
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR07,passed,1.0,1.0,"{""HR07"": 1}",10.040615001344122
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR08,passed,1.0,1.0,"{""HR08"": 1}",7.065672001772327
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR09,passed,1.0,1.0,"{""HR09"": 1}",7.00909499937552
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR10,passed,1.0,1.0,"{""HR10A"": 1, ""HR10B"": 2}",7.613400997797726
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,HR12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT01,passed,1.0,1.0,"{""IT01"": 1}",9.39218499843264
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT02,passed,1.0,1.0,"{""IT02"": 1}",11.668376999296015
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT03,passed,1.0,1.0,"{""IT03"": 1}",11.798147999797948
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT04,passed,1.0,1.0,"{""IT04"": 1}",8.571350001147948
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT05,passed,1.0,1.0,"{""IT05"": 1}",8.89656700019259
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT06,passed,1.0,1.0,"{""IT06"": 1}",9.272832001443021
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT07,passed,1.0,1.0,"{""IT07"": 1}",7.368628997937776
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT08,passed,1.0,1.0,"{""IT08"": 1}",8.214551999117248
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT09,passed,1.0,1.0,"{""IT09"": 1}",7.9611519977333955
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT10,passed,1.0,1.0,"{""IT10"": 1}",7.660389001102885
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,IT12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR01,passed,1.0,1.0,"{""LD01"": 1}",13.502235000487417
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR02,passed,1.0,1.0,"{""LD02"": 1}",12.031786998704774
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR03,passed,1.0,1.0,"{""LD03"": 1}",17.4142940013553
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR04,passed,1.0,1.0,"{""LD04"": 1}",14.267774000472855
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR05,passed,1.0,1.0,"{""LD05"": 1}",12.169754998467397
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR06,passed,1.0,1.0,"{""LD06"": 1}",14.031789000000572
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR07,passed,1.0,1.0,"{""LD07"": 1}",10.576230997685343
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR08,passed,1.0,1.0,"{""LD08"": 1}",10.426215998450061
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR09,passed,1.0,1.0,"{""TR09"": 1}",11.139938000269467
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR10,passed,1.0,1.0,"{""TR10"": 1}",9.110858001804445
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR11,passed,1.0,1.0,"{""TR11"": 1}",11.665863999951398
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR12,passed,1.0,1.0,"{""TR12"": 1}",8.565680000174325
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR13,passed,1.0,1.0,"{""TR13"": 1}",7.99223500143853
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR14,passed,1.0,1.0,"{""TR14"": 1}",15.201556001557037
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR15,passed,1.0,1.0,"{""TR15"": 1}",20.497421999607468
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR16,passed,1.0,1.0,"{""TR16"": 1}",117.21096199835301
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR17,passed,1.0,1.0,"{""TR17"": 1}",27.760076001868583
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR18,passed,1.0,1.0,"{""TR18A"": 2, ""TR18B"": 1}",13.94999900003313
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR19,passed,1.0,1.0,"{""TR19A"": 1, ""TR19B"": 2}",10.408725000161212
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR20,passed,1.0,1.0,"{""TR20A"": 2, ""TR20B"": 1}",18.476332999853184
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR21,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR22,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR23,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,d1abc886-09ab-4bcc-aa41-c85913491a30,kf-core-v1,keyword,TR24,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR01,passed,1.0,1.0,"{""HR01"": 1}",82.14928199959104
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR02,passed,1.0,1.0,"{""HR02"": 1}",188.57133599885856
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR03,passed,1.0,1.0,"{""HR03"": 1}",26.993750001565786
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR04,passed,1.0,1.0,"{""HR04"": 1}",409.4177029983257
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR05,passed,1.0,1.0,"{""HR05"": 1}",31.366537001304096
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR06,passed,1.0,1.0,"{""HR06"": 1}",197.11241099867038
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR07,passed,1.0,1.0,"{""HR07"": 1}",196.63412299996708
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR08,passed,1.0,1.0,"{""HR08"": 1}",481.8986969985417
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR09,passed,1.0,1.0,"{""HR09"": 1}",28.935697002452798
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR10,passed,1.0,1.0,"{""HR10A"": 2, ""HR10B"": 1}",54.1736730010598
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,HR12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT01,passed,1.0,1.0,"{""IT01"": 1}",166.87922900018748
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT02,passed,1.0,1.0,"{""IT02"": 1}",163.03483999945456
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT03,passed,1.0,1.0,"{""IT03"": 1}",199.7390459982853
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT04,passed,1.0,1.0,"{""IT04"": 1}",31.188572000246495
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT05,passed,1.0,1.0,"{""IT05"": 1}",97.75156199975754
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT06,passed,1.0,1.0,"{""IT06"": 1}",73.42149900068762
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT07,passed,1.0,1.0,"{""IT07"": 1}",30.364563997864025
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT08,passed,1.0,1.0,"{""IT08"": 1}",183.27860299905296
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT09,passed,1.0,1.0,"{""IT09"": 1}",231.83337800219306
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT10,passed,1.0,0.5,"{""IT10"": 2}",29.019237001193687
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,IT12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR01,passed,1.0,0.5,"{""LD01"": 2}",52.07958499886445
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR02,passed,1.0,1.0,"{""LD02"": 1}",332.87530799862
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR03,passed,1.0,1.0,"{""LD03"": 1}",294.15380700083915
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR04,passed,1.0,1.0,"{""LD04"": 1}",38.12360900337808
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR05,passed,1.0,1.0,"{""LD05"": 1}",320.8073189998686
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR06,passed,1.0,1.0,"{""LD06"": 1}",206.5047189971665
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR07,passed,1.0,1.0,"{""LD07"": 1}",498.32700199840474
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR08,passed,1.0,1.0,"{""LD08"": 1}",226.18461299862247
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR09,passed,1.0,1.0,"{""TR09"": 1}",106.7412440024782
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR10,passed,1.0,1.0,"{""TR10"": 1}",361.23097500239965
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR11,passed,1.0,1.0,"{""TR11"": 1}",199.91913999911048
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR12,passed,1.0,1.0,"{""TR12"": 1}",109.93644800328184
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR13,passed,1.0,1.0,"{""TR13"": 1}",1381.3128330002655
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR14,passed,1.0,1.0,"{""TR14"": 1}",50.822090001020115
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR15,passed,1.0,1.0,"{""TR15"": 1}",130.1773380000668
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR16,passed,1.0,1.0,"{""TR16"": 1}",68.51702499989187
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR17,passed,1.0,1.0,"{""TR17"": 1}",102.53644100157544
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR18,passed,1.0,1.0,"{""TR18A"": 1, ""TR18B"": 2}",365.46844899930875
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR19,passed,1.0,1.0,"{""TR19A"": 2, ""TR19B"": 1}",50.060179997672094
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR20,passed,1.0,1.0,"{""TR20A"": 2, ""TR20B"": 1}",185.7791750007891
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR21,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR22,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR23,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,639ec454-fc08-4cd2-afcb-ddc521aecf0b,kf-core-v1,vector,TR24,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR01,passed,1.0,1.0,"{""HR01"": 1}",220.49588399750064
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR02,passed,1.0,1.0,"{""HR02"": 1}",156.912258000375
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR03,passed,1.0,1.0,"{""HR03"": 1}",269.0098000020953
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR04,passed,1.0,1.0,"{""HR04"": 1}",252.701982997678
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR05,passed,1.0,1.0,"{""HR05"": 1}",318.15212999936193
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR06,passed,1.0,1.0,"{""HR06"": 1}",252.15978100095526
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR07,passed,1.0,1.0,"{""HR07"": 1}",28.029625002091052
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR08,passed,1.0,1.0,"{""HR08"": 1}",699.4303520004905
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR09,passed,1.0,1.0,"{""HR09"": 1}",151.16609100005007
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR10,passed,1.0,1.0,"{""HR10A"": 1, ""HR10B"": 2}",494.3078959986451
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,HR12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT01,passed,1.0,1.0,"{""IT01"": 1}",34.802862002834445
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT02,passed,1.0,1.0,"{""IT02"": 1}",330.4772560004494
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT03,passed,1.0,1.0,"{""IT03"": 1}",269.1059220014722
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT04,passed,1.0,1.0,"{""IT04"": 1}",195.70120500065968
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT05,passed,1.0,1.0,"{""IT05"": 1}",145.58914699955494
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT06,passed,1.0,1.0,"{""IT06"": 1}",290.5182899994543
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT07,passed,1.0,1.0,"{""IT07"": 1}",160.14730900133145
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT08,passed,1.0,1.0,"{""IT08"": 1}",152.16876399790635
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT09,passed,1.0,1.0,"{""IT09"": 1}",136.8354170008388
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT10,passed,1.0,1.0,"{""IT10"": 1}",225.03543399943737
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT11,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,IT12,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR01,passed,1.0,1.0,"{""LD01"": 1}",51.53481500019552
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR02,passed,1.0,1.0,"{""LD02"": 1}",454.06177699987893
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR03,passed,1.0,1.0,"{""LD03"": 1}",348.956284000451
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR04,passed,1.0,1.0,"{""LD04"": 1}",31.7528380001022
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR05,passed,1.0,1.0,"{""LD05"": 1}",279.5287200024177
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR06,passed,1.0,1.0,"{""LD06"": 1}",289.53209899918875
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR07,passed,1.0,1.0,"{""LD07"": 1}",840.845373000775
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR08,passed,1.0,1.0,"{""LD08"": 1}",263.86049299981096
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR09,passed,1.0,1.0,"{""TR09"": 1}",29.455602998496033
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR10,passed,1.0,1.0,"{""TR10"": 1}",278.98269100114703
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR11,passed,1.0,1.0,"{""TR11"": 1}",240.8855490029964
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR12,passed,1.0,1.0,"{""TR12"": 1}",25.036917002580594
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR13,passed,1.0,1.0,"{""TR13"": 1}",46.808442999463296
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR14,passed,1.0,1.0,"{""TR14"": 1}",301.84015100167016
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR15,passed,1.0,1.0,"{""TR15"": 1}",701.9185290009773
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR16,passed,1.0,1.0,"{""TR16"": 1}",288.15015999862226
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR17,passed,1.0,1.0,"{""TR17"": 1}",354.69102099887095
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR18,passed,1.0,1.0,"{""TR18A"": 2, ""TR18B"": 1}",429.1332100001455
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR19,passed,1.0,1.0,"{""TR19A"": 1, ""TR19B"": 2}",345.6176030013012
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR20,passed,1.0,1.0,"{""TR20A"": 2, ""TR20B"": 1}",348.83178000018233
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR21,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR22,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR23,unverified,,,,
+058a88cd-2d65-4141-bb8c-68ef2117dbd4,ee4f162f-d1c0-4783-bcbb-8774ffc7dc25,kf-core-v1,hybrid,TR24,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR01,passed,1.0,1.0,"{""HR01"": 1}",27.43702400039183
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR02,passed,1.0,1.0,"{""HR02"": 1}",29.02343599998858
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR03,passed,1.0,1.0,"{""HR03"": 1}",29.0283169997565
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR04,passed,1.0,1.0,"{""HR04"": 1}",28.78091700040386
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR05,passed,1.0,1.0,"{""HR05"": 1}",31.93508600088535
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR06,passed,1.0,1.0,"{""HR06"": 1}",30.61832300227252
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR07,passed,1.0,1.0,"{""HR07"": 1}",28.434078998543555
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR08,passed,1.0,1.0,"{""HR08"": 1}",30.759766999835847
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR09,passed,1.0,1.0,"{""HR09"": 1}",32.46085999853676
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR10,passed,1.0,1.0,"{""HR10A"": 1, ""HR10B"": 2}",30.284951000794536
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR11,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,HR12,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT01,passed,1.0,1.0,"{""IT01"": 1}",25.314259000879247
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT02,passed,1.0,1.0,"{""IT02"": 1}",34.53841599912266
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT03,passed,1.0,1.0,"{""IT03"": 1}",33.62817000015639
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT04,passed,1.0,1.0,"{""IT04"": 1}",46.97602899977937
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT05,passed,1.0,1.0,"{""IT05"": 1}",32.46006699919235
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT06,passed,1.0,1.0,"{""IT06"": 1}",36.14995700263535
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT07,passed,1.0,1.0,"{""IT07"": 1}",45.27804200188257
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT08,passed,1.0,1.0,"{""IT08"": 1}",33.11838800073019
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT09,passed,1.0,1.0,"{""IT09"": 1}",32.570291001320584
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT10,passed,1.0,1.0,"{""IT10"": 1}",28.16649300075369
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT11,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,IT12,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR01,passed,1.0,1.0,"{""LD01"": 1}",10259.607271997083
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR02,passed,1.0,1.0,"{""LD02"": 1}",57.83037199944374
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR03,passed,1.0,1.0,"{""LD03"": 1}",33.708885002852185
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR04,passed,1.0,1.0,"{""LD04"": 1}",289.81677800038597
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR05,passed,1.0,1.0,"{""LD05"": 1}",30.38087000095402
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR06,passed,1.0,1.0,"{""LD06"": 1}",27.591306999966037
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR07,passed,1.0,1.0,"{""LD07"": 1}",51.42519299988635
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR08,passed,1.0,1.0,"{""LD08"": 1}",172.86628800138715
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR09,passed,1.0,1.0,"{""TR09"": 1}",58.39029300113907
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR10,passed,1.0,1.0,"{""TR10"": 1}",37.9187840007944
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR11,passed,1.0,1.0,"{""TR11"": 1}",30.894702998921275
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR12,passed,1.0,1.0,"{""TR12"": 1}",31.12431399858906
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR13,passed,1.0,1.0,"{""TR13"": 1}",29.134651998901973
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR14,passed,1.0,1.0,"{""TR14"": 1}",26.187462000962114
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR15,passed,1.0,1.0,"{""TR15"": 1}",31.32085800098139
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR16,passed,1.0,1.0,"{""TR16"": 1}",32.62981599982595
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR17,passed,1.0,1.0,"{""TR17"": 1}",30.338034997839713
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR18,passed,1.0,1.0,"{""TR18A"": 2, ""TR18B"": 1}",29.94856700024684
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR19,passed,1.0,1.0,"{""TR19A"": 1, ""TR19B"": 2}",32.59362500102725
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR20,passed,1.0,1.0,"{""TR20A"": 2, ""TR20B"": 1}",29.363731999183074
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR21,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR22,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR23,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,f6e10a08-3b51-4e84-b197-e3d48519c7b7,kf-core-v1,hybrid,TR24,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR01,passed,1.0,1.0,"{""HR01"": 1}",998.0807639985869
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR02,passed,1.0,1.0,"{""HR02"": 1}",1205.86357099819
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR03,passed,1.0,1.0,"{""HR03"": 1}",934.4956160020956
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR04,passed,1.0,1.0,"{""HR04"": 1}",787.528574001044
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR05,passed,1.0,1.0,"{""HR05"": 1}",1149.454833001073
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR06,passed,1.0,1.0,"{""HR06"": 1}",998.4012870008883
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR07,passed,1.0,1.0,"{""HR07"": 1}",983.347599998524
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR08,passed,1.0,1.0,"{""HR08"": 1}",1276.8018150018179
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR09,passed,1.0,1.0,"{""HR09"": 1}",1226.168045999657
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR10,passed,1.0,1.0,"{""HR10A"": 2, ""HR10B"": 1}",1264.3238510027004
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR11,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,HR12,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT01,passed,1.0,1.0,"{""IT01"": 1}",756.8556080004782
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT02,passed,1.0,1.0,"{""IT02"": 1}",957.638562998909
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT03,passed,1.0,1.0,"{""IT03"": 1}",913.1097880017478
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT04,passed,1.0,1.0,"{""IT04"": 1}",944.4898820001981
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT05,passed,1.0,1.0,"{""IT05"": 1}",1181.4644759979274
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT06,passed,1.0,1.0,"{""IT06"": 1}",1300.6750740023563
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT07,passed,1.0,1.0,"{""IT07"": 1}",961.5794340024877
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT08,passed,1.0,1.0,"{""IT08"": 1}",963.9997189988208
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT09,passed,1.0,1.0,"{""IT09"": 1}",886.9071640037873
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT10,passed,1.0,1.0,"{""IT10"": 1}",904.4918670006155
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT11,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,IT12,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR01,passed,1.0,0.5,"{""LD01"": 2}",12803.727802995127
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR02,passed,1.0,1.0,"{""LD02"": 1}",1913.9266080019297
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR03,passed,1.0,1.0,"{""LD03"": 1}",1478.656506002153
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR04,passed,1.0,1.0,"{""LD04"": 1}",1913.6658560018986
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR05,passed,1.0,1.0,"{""LD05"": 1}",1465.3196740000567
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR06,passed,1.0,1.0,"{""LD06"": 1}",1392.4588230001973
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR07,passed,1.0,1.0,"{""LD07"": 1}",1387.4086310024722
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR08,passed,1.0,1.0,"{""LD08"": 1}",1999.3806410020625
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR09,passed,1.0,1.0,"{""TR09"": 1}",1586.1701560024812
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR10,passed,1.0,1.0,"{""TR10"": 1}",1104.291205003392
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR11,passed,1.0,1.0,"{""TR11"": 1}",973.6285789986141
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR12,passed,1.0,1.0,"{""TR12"": 1}",1046.4060589984
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR13,passed,1.0,1.0,"{""TR13"": 1}",1202.358036996884
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR14,passed,1.0,1.0,"{""TR14"": 1}",1036.7502459994284
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR15,passed,1.0,1.0,"{""TR15"": 1}",1178.7634390020685
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR16,passed,1.0,1.0,"{""TR16"": 1}",1214.4653989998915
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR17,passed,1.0,1.0,"{""TR17"": 1}",804.808166998555
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR18,passed,1.0,1.0,"{""TR18A"": 2, ""TR18B"": 1}",1036.7135220003547
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR19,passed,1.0,1.0,"{""TR19A"": 2, ""TR19B"": 1}",983.728584003984
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR20,passed,1.0,1.0,"{""TR20A"": 2, ""TR20B"": 1}",884.1981869991287
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR21,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR22,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR23,unverified,,,,
+90b87a19-c67e-46c0-a297-ad8b75415026,c1931bfc-7025-4b95-a9d2-23e26270fb36,kf-core-v1,rerank,TR24,unverified,,,,
