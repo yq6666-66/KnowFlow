@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="884" viewBox="0 0 1440 884" role="img" aria-label="KnowFlow · 员工问答工作台设计稿"><title>KnowFlow · 员工问答工作台设计稿</title><desc>左侧会话，中间的金额、申请时限和草稿分别列出，右侧高亮金额所引的第八行，业务查询结果单列。人物、金额和制度均为虚构示例。</desc><defs>
+<style>text{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}</style>
+<linearGradient id="kf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6252EC"/><stop offset="1" stop-color="#4134cf"/></linearGradient>
+<linearGradient id="soft" x1="0" y1="0" x2="1" y2=".6"><stop stop-color="#efedff"/><stop offset="1" stop-color="#f8f8ff"/></linearGradient>
+<linearGradient id="rail" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#F3F4FD"/><stop offset=".65" stop-color="#F7F8FC"/><stop offset="1" stop-color="#F4F5F9"/></linearGradient>
+<filter id="shadow" x="-20%" y="-30%" width="140%" height="175%"><feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dy="3"/><feComponentTransfer><feFuncA type="linear" slope=".07"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs><rect x="0" y="0" width="1440" height="884" rx="0" fill="#FFF" stroke="none" />
+<rect x="0" y="0" width="249" height="884" rx="0" fill="url(#rail)" stroke="none" />
+<path d="M249 0L249 884" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(25 25) scale(0.8378378378378378)"><path fill="url(#kf)" d="M0 6Q0 4 2 3L10 0V14L22 2Q24 0 27 0H37L20 18L37 36H26Q23 36 21 34L10 23V36L2 33Q0 32 0 30Z"/><path fill="#A29AFF" d="M20 18L37 0V11L25.5 23.8Z"/><path fill="#3027A2" d="M10 14L14 10L20 18L10 23Z"/></g>
+<text x="66" y="50" font-size="25" font-weight="700" fill="#161B2D" text-anchor="start" letter-spacing="-.65">KnowFlow</text>
+<g transform="translate(207 31) scale(0.75)"><path d="M3 3.5h18v17H3z M9 4v16 M5.7 8H6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<rect x="18" y="85" width="213" height="43" rx="11" fill="#FFF" stroke="#D8DCE9" />
+<g transform="translate(33 97) scale(0.7916666666666666)"><path d="M12 4v16M4 12h16" fill="none" stroke="#5145CD" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="64" y="112" font-size="16" font-weight="600" fill="#161B2D" text-anchor="start" >新建会话</text>
+<g transform="translate(33 153) scale(0.8333333333333334)"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0m-2 5.5 5.5 5.5" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="64" y="169" font-size="16" font-weight="500" fill="#30394D" text-anchor="start" >搜索</text>
+<g transform="translate(33 196) scale(0.8333333333333334)"><path d="M3 4v16M7 4v16M11 4v16M15 5l3-1 4 15-3 1z" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="64" y="212" font-size="16" font-weight="500" fill="#30394D" text-anchor="start" >知识库</text>
+
+<g transform="translate(33 238) scale(0.8333333333333334)"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="64" y="254" font-size="16" font-weight="500" fill="#30394D" text-anchor="start" >历史会话</text>
+<path d="M26 288L222 288" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="30" y="326" font-size="14" font-weight="550" fill="#606A7D" text-anchor="start" >最近会话</text>
+<rect x="17" y="344" width="215" height="39" rx="9" fill="#E6E7FF" stroke="none" /><g transform="translate(31 355) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#5145CD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="369" font-size="15" font-weight="600" fill="#5145CD" text-anchor="start" >上海出差申请</text><g transform="translate(201 355) scale(0.6666666666666666)"><circle cx="4" cy="12" r="1.8" fill="#5145CD"/><circle cx="12" cy="12" r="1.8" fill="#5145CD"/><circle cx="20" cy="12" r="1.8" fill="#5145CD"/></g>
+<g transform="translate(31 399) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="413" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >年假余额与申请条件</text>
+<g transform="translate(31 443) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="457" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >客户端升级后无法同步</text>
+<g transform="translate(31 487) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="501" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >项目费用报销流程</text>
+<text x="30" y="563" font-size="14" font-weight="550" fill="#606A7D" text-anchor="start" >更早</text><g transform="translate(31 593) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="607" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >差旅费季度汇总</text><g transform="translate(31 635) scale(0.7083333333333334)"><path d="M19 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2v3l5-3h7a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3ZM7 9h10M7 14h6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g><text x="59" y="649" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >设备采购标准</text>
+<g transform="translate(32 752) scale(0.7916666666666666)"><path d="M3 6h4M11 6h10M3 18h10M17 18h4 M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="64" y="768" font-size="15" font-weight="400" fill="#30394D" text-anchor="start" >偏好设置</text>
+<path d="M23 798L225 798" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="45" cy="841" r="19" fill="#DDDDFE"/>
+<text x="45" y="847" font-size="16" font-weight="650" fill="#5145CD" text-anchor="middle" >林</text>
+<text x="77" y="838" font-size="15" font-weight="600" fill="#161B2D" text-anchor="start" >林晓</text>
+<text x="77" y="859" font-size="13" font-weight="400" fill="#606A7D" text-anchor="start" >产品部</text>
+<g transform="translate(204 831) scale(0.7083333333333334)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<path d="M250 76L1440 76" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="280" y="47" font-size="15" font-weight="400" fill="#606A7D" text-anchor="start" >问答工作台</text>
+<g transform="translate(370 33) scale(0.625)"><path d="M9 6l6 6-6 6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="402" y="47" font-size="16" font-weight="650" fill="#161B2D" text-anchor="start" >上海出差申请</text>
+<rect x="522" y="26" width="82" height="27" rx="13.5" fill="#FFF3CE" stroke="none" /><text x="563" y="44.141" font-size="13" font-weight="600" fill="#675204" text-anchor="middle" >示例数据</text>
+<g transform="translate(951 29) scale(0.8333333333333334)"><circle cx="4" cy="12" r="1.8" fill="#606A7D"/><circle cx="12" cy="12" r="1.8" fill="#606A7D"/><circle cx="20" cy="12" r="1.8" fill="#606A7D"/></g>
+<path d="M1002 0L1002 884" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1003" y="77" width="437" height="807" rx="0" fill="#FAFBFE" stroke="none" />
+<text x="1036" y="47" font-size="16" font-weight="650" fill="#5145CD" text-anchor="start" >原文依据</text>
+<text x="1141" y="47" font-size="16" font-weight="500" fill="#606A7D" text-anchor="start" >申请草稿</text>
+<path d="M1037 75L1099 75" fill="none" stroke="#5145CD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(1391 29) scale(0.7916666666666666)"><path d="M5 5l14 14M5 19L19 5" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<rect x="408" y="117" width="544" height="85" rx="19" fill="#F0F1FC" stroke="none" />
+<text x="430" y="151" font-size="17" font-weight="400" fill="#30394D" text-anchor="start" >下周我要去上海出差，住宿标准是多少？需要提前申请吗？</text>
+<text x="430" y="180" font-size="17" font-weight="400" fill="#30394D" text-anchor="start" >帮我整理一份申请草稿。</text>
+<g transform="translate(302 242) scale(0.7297297297297297)"><path fill="url(#kf)" d="M0 6Q0 4 2 3L10 0V14L22 2Q24 0 27 0H37L20 18L37 36H26Q23 36 21 34L10 23V36L2 33Q0 32 0 30Z"/><path fill="#A29AFF" d="M20 18L37 0V11L25.5 23.8Z"/><path fill="#3027A2" d="M10 14L14 10L20 18L10 23Z"/></g>
+<text x="340" y="264" font-size="19" font-weight="700" fill="#161B2D" text-anchor="start" >KnowFlow</text>
+<g transform="translate(467 247) scale(0.7916666666666666)"><path d="M12 2 21 5v6q0 7-9 11-9-4-9-11V5z M8 12l3 3 5-6" fill="none" stroke="#087654" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="492" y="262" font-size="14" font-weight="550" fill="#087654" text-anchor="start" >依据已核对</text>
+<g transform="translate(577 250) scale(0.5833333333333334)"><path d="M9 6l6 6-6 6" fill="none" stroke="#087654" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="302" y="321" font-size="17" font-weight="550" fill="#30394D" text-anchor="start" >住宿上限</text>
+<text x="414" y="322" font-size="28" font-weight="700" fill="#161B2D" text-anchor="start" >600</text>
+<text x="472" y="321" font-size="16" font-weight="400" fill="#30394D" text-anchor="start" >元 / 人 / 晚</text>
+<rect x="748" y="295" width="204" height="34" rx="8" fill="#EEEDFF" stroke="#C6C4FC" />
+<rect x="758" y="302" width="20" height="20" rx="5" fill="#5145CD" stroke="none" />
+<text x="768" y="317" font-size="14" font-weight="650" fill="#FFF" text-anchor="middle" >1</text>
+<text x="787" y="318" font-size="15" font-weight="600" fill="#5145CD" text-anchor="start" >住宿标准表 · 第 8 行</text>
+<g transform="translate(924 304) scale(0.625)"><path d="M9 6l6 6-6 6" fill="none" stroke="#5145CD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="302" y="357" font-size="16" font-weight="400" fill="#606A7D" text-anchor="start" >你的差旅等级为 B 级，适用上海标准。</text>
+<path d="M302 386L952 386" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="302" y="431" font-size="17" font-weight="550" fill="#30394D" text-anchor="start" >申请时限</text>
+<text x="414" y="431" font-size="17" font-weight="600" fill="#161B2D" text-anchor="start" >出发前至少</text>
+<text x="509" y="432" font-size="28" font-weight="700" fill="#161B2D" text-anchor="start" >2</text>
+<text x="534" y="431" font-size="17" font-weight="600" fill="#161B2D" text-anchor="start" >个工作日</text>
+<rect x="748" y="405" width="204" height="34" rx="8" fill="#FFF" stroke="#DDE0EB" />
+<rect x="758" y="412" width="20" height="20" rx="5" fill="#ECEBFF" stroke="none" />
+<text x="768" y="427" font-size="14" font-weight="650" fill="#5145CD" text-anchor="middle" >2</text>
+<text x="787" y="428" font-size="15" font-weight="500" fill="#30394D" text-anchor="start" >差旅制度 · 第 6 条</text>
+<g transform="translate(924 414) scale(0.625)"><path d="M9 6l6 6-6 6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="302" y="467" font-size="16" font-weight="400" fill="#606A7D" text-anchor="start" >请在申请中注明行程和出差事由。</text>
+<rect x="302" y="506" width="650" height="95" rx="15" fill="url(#soft)" stroke="#DCDBFC" />
+<g transform="translate(323 524) scale(1)"><g transform="rotate(-8,23,28)"><rect x="2" y="4" width="40" height="50" rx="6" fill="#CDC8FD" stroke="none" /></g><rect x="7" y="3" width="40" height="51" rx="6" fill="#FFF" stroke="#DCD8FF" /><rect x="14" y="12" width="17" height="4" rx="2" fill="#7F74F6" stroke="none" /><rect x="14" y="23" width="25" height="3" rx="1" fill="#ABA5F0" stroke="none" /><rect x="14" y="31" width="22" height="3" rx="1" fill="#CFCAF9" stroke="none" /><rect x="14" y="39" width="13" height="3" rx="1" fill="#CFCAF9" stroke="none" /></g>
+<text x="393" y="547" font-size="18" font-weight="650" fill="#161B2D" text-anchor="start" >上海出差申请草稿</text>
+<text x="393" y="575" font-size="14" font-weight="650" fill="#905309" text-anchor="start" >待补 3 项</text>
+<text x="467" y="575" font-size="14" font-weight="400" fill="#606A7D" text-anchor="start" >出发日、返程日和事由</text>
+<rect x="802" y="532" width="128" height="43" rx="10" fill="url(#kf)" stroke="none" />
+<text x="821" y="559" font-size="16" font-weight="600" fill="#FFF" text-anchor="start" >打开草稿</text>
+<g transform="translate(895 545) scale(0.7083333333333334)"><path d="M4 12h16m-6-6 6 6-6 6" fill="none" stroke="#FFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<g transform="translate(304 623) scale(0.7916666666666666)"><path d="M10 8h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1M15 5V3H3v12h3" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<path d="M343 623L343 642" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(362 623) scale(0.7916666666666666)"><path d="M3 10h4v11H3zM7 11l5-6 1-3q4 0 2 7h5q2 0 1.4 3l-2 7q-.5 2-2 2H7" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<g transform="translate(403 623) scale(0.7916666666666666)"><g transform="rotate(180 12 12)"><path d="M3 10h4v11H3zM7 11l5-6 1-3q4 0 2 7h5q2 0 1.4 3l-2 7q-.5 2-2 2H7" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g></g>
+<g transform="translate(445 624) scale(0.75)"><path d="M5 22V4q3-2 7 0t8 0v10q-3 2-7 0t-8 0" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="470" y="639" font-size="14" font-weight="400" fill="#606A7D" text-anchor="start" >纠错</text>
+<rect x="296" y="705" width="662" height="127" rx="19" fill="#FFF" stroke="#CDCEE5" filter="url(#shadow)"/>
+<text x="319" y="744" font-size="17" font-weight="400" fill="#606A7D" text-anchor="start" >补充出差日期和事由，或继续提问…</text>
+<g transform="translate(321 785) scale(0.875)"><path d="M21 10l-9 9a6 6 0 0 1-8-9l9-8a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<path d="M358 787L358 805" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(380 786) scale(0.7916666666666666)"><path d="M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2zM12 6v15" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="408" y="801" font-size="15" font-weight="500" fill="#30394D" text-anchor="start" >行政制度库</text>
+<g transform="translate(493 788) scale(0.6666666666666666)"><path d="M6 9l6 6 6-6" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<rect x="894" y="773" width="42" height="42" rx="13" fill="#5145CD" stroke="none" />
+<g transform="translate(903 782) scale(1)"><path d="M12 4v16M5 11l7-7 7 7" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="627" y="860" font-size="13" font-weight="400" fill="#606A7D" text-anchor="middle" >重要信息请对照原文核实</text>
+<rect x="1033" y="114" width="44" height="46" rx="12" fill="#E2F4ED" stroke="none" />
+<g transform="translate(1043 124) scale(1)"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 10v10" fill="none" stroke="#087654" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="1091" y="133" font-size="18" font-weight="650" fill="#161B2D" text-anchor="start" >住宿标准表.xlsx</text>
+<text x="1091" y="157" font-size="14" font-weight="400" fill="#606A7D" text-anchor="start" >版本 3.2   ·   境内出差</text>
+<g transform="translate(1385 123) scale(0.7916666666666666)"><path d="M14 4h6v6m0-6-10 10M9 5H4v15h15v-5" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<rect x="1030" y="193" width="382" height="383" rx="15" fill="#FFF" stroke="#E4E6EF" />
+<rect x="1050" y="214" width="22" height="22" rx="5" fill="#5145CD" stroke="none" />
+<text x="1061" y="230" font-size="14" font-weight="650" fill="#FFF" text-anchor="middle" >1</text>
+<text x="1083" y="231" font-size="15" font-weight="600" fill="#5145CD" text-anchor="start" >已定位至 A8:C8</text>
+<text x="1050" y="279" font-size="19" font-weight="650" fill="#161B2D" text-anchor="start" >境内住宿限额</text>
+<text x="1392" y="278" font-size="14" font-weight="400" fill="#606A7D" text-anchor="end" >元 / 人 / 晚</text>
+<rect x="1045" y="302" width="350" height="42" rx="6" fill="#F5F6FA" stroke="none" />
+<text x="1143" y="329" font-size="14" font-weight="500" fill="#606A7D" text-anchor="middle" >城市</text>
+<text x="1240" y="329" font-size="14" font-weight="500" fill="#606A7D" text-anchor="middle" >差旅等级</text>
+<text x="1377" y="329" font-size="14" font-weight="500" fill="#606A7D" text-anchor="end" >上限</text>
+<rect x="1045" y="344" width="350" height="46" rx="0" fill="#FFF" stroke="none" /><text x="1068" y="373" font-size="16" font-weight="400" fill="#606A7D" text-anchor="middle" >7</text><text x="1143" y="373" font-size="16" font-weight="400" fill="#30394D" text-anchor="middle" >上海</text><text x="1240" y="373" font-size="16" font-weight="400" fill="#30394D" text-anchor="middle" >A</text><text x="1377" y="373" font-size="16" font-weight="650" fill="#30394D" text-anchor="end" >800</text>
+<rect x="1045" y="390" width="350" height="46" rx="0" fill="#ECEEFF" stroke="none" /><rect x="1045" y="390" width="4" height="46" rx="2" fill="#5145CD" stroke="none" /><text x="1068" y="419" font-size="16" font-weight="650" fill="#5145CD" text-anchor="middle" >8</text><text x="1143" y="419" font-size="16" font-weight="650" fill="#5145CD" text-anchor="middle" >上海</text><text x="1240" y="419" font-size="16" font-weight="650" fill="#5145CD" text-anchor="middle" >B</text><text x="1377" y="419" font-size="16" font-weight="650" fill="#5145CD" text-anchor="end" >600</text>
+<rect x="1045" y="436" width="350" height="46" rx="0" fill="#FFF" stroke="none" /><text x="1068" y="465" font-size="16" font-weight="400" fill="#606A7D" text-anchor="middle" >9</text><text x="1143" y="465" font-size="16" font-weight="400" fill="#30394D" text-anchor="middle" >上海</text><text x="1240" y="465" font-size="16" font-weight="400" fill="#30394D" text-anchor="middle" >C</text><text x="1377" y="465" font-size="16" font-weight="650" fill="#30394D" text-anchor="end" >450</text>
+<path d="M1045 389.5L1395 389.5" fill="none" stroke="#C8C6FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1045 436L1395 436" fill="none" stroke="#C8C6FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1045 482L1395 482" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1091 302L1091 482" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(1051 515) scale(0.7083333333333334)"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0m-2 5.5 5.5 5.5" fill="none" stroke="#5145CD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="1077" y="529" font-size="15" font-weight="600" fill="#5145CD" text-anchor="start" >查看完整表格</text>
+<g transform="translate(1174 515) scale(0.7083333333333334)"><path d="M4 12h16m-6-6 6 6-6 6" fill="none" stroke="#5145CD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="1036" y="630" font-size="16" font-weight="650" fill="#161B2D" text-anchor="start" >业务查询结果</text>
+<path d="M1036 654L1406 654" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(1037 678) scale(0.7916666666666666)"><path d="M16.5 7.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M4 21v-2a8 5 0 0 1 16 0v2" fill="none" stroke="#606A7D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="1068" y="694" font-size="16" font-weight="400" fill="#30394D" text-anchor="start" >本人差旅等级</text>
+<text x="1405" y="694" font-size="19" font-weight="650" fill="#161B2D" text-anchor="end" >B 级</text>
+<text x="1036" y="735" font-size="15" font-weight="400" fill="#606A7D" text-anchor="start" >来源</text>
+<text x="1405" y="735" font-size="15" font-weight="400" fill="#30394D" text-anchor="end" >差旅系统 · 本人信息</text>
+<path d="M1036 767L1406 767" fill="none" stroke="#E4E6EF" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(1036 793) scale(0.75)"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7" fill="none" stroke="#087654" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="1063" y="808" font-size="15" font-weight="550" fill="#087654" text-anchor="start" >已按本人等级匹配第 8 行</text></svg>

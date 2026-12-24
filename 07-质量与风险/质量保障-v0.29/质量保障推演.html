@@ -1,0 +1,123 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KnowFlow · 07 质量保障推演</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5fa;color:#141d34;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:1220px;margin:auto;background:white}header,.line,.facts,.options,.m,.tag,footer{display:flex;align-items:center;gap:12px}header{position:relative;overflow:hidden;background:#101c35;color:white;padding:17px 3%}.art{position:absolute;top:-38px;right:9%;opacity:.75;mask-image:linear-gradient(90deg,transparent,#000 23%,#000 74%,transparent)}.brand svg{display:block;width:153px;height:auto}header span{border-left:1px solid #5c7399;margin-left:5px;padding-left:18px}header small{position:relative;background:#1b3350;color:#a4f3e6;padding:5px 10px;border-radius:6px;margin-left:auto}
+
+:root{--ink:#131f3a;--muted:#526481;--line:#dae3f1;--accent:#354fc8;--tint:#f4f7fc}main{min-height:500px}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.4px}h2{font-size:19px}h3{font-size:15px}small{font-size:13px}p,small{color:var(--muted)}p{margin-top:5px}body{color:var(--ink);font-variant-numeric:tabular-nums}section{padding:20px 3% 18px}button{font:inherit;color:#3c5070;border:1px solid #ccd8ed;border-radius:9px;background:white;min-height:44px;padding:8px 13px;cursor:pointer;font-size:14px}button:hover{color:#1939a9;border-color:#889fea;background:#f2f6ff}button[aria-pressed=true]{background:var(--accent);color:white;font-weight:600;border-color:var(--accent)}button:focus-visible{outline:2px solid #087567;outline-offset:3px}.line,footer{justify-content:space-between}.line{flex-wrap:wrap;gap:8px}nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);padding:0 3%}nav button{border:0;border-radius:0;border-bottom:3px solid transparent;min-height:55px;font-weight:600;color:#566684}nav button[aria-pressed=true]{background:#fff;border-color:#3852c8;color:#2a45bd}nav b{margin-right:10px;font-size:12px;font-weight:600;color:#788aaa}nav button[aria-pressed=true] b{color:#2a45bd}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0 17px}.row button{flex:0 1 auto}#reset{font-size:13px;min-width:88px}.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}.card,aside{border:1px solid var(--line);border-radius:15px;min-width:0;padding:19px 21px}.card{background:white}aside{background:linear-gradient(140deg,#f3f6ff,#fafcff);display:flex;flex-direction:column;gap:15px}aside h3{color:#304ab8}aside p{font-size:14px;line-height:1.68;color:#384e70}.round{font-weight:600;border-radius:8px;padding:4px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.ok{color:#00634e;background:#dff6ef}.bad{color:#ac3027;background:#ffebe6}.miss{color:#884708;background:#fff0d8}.info{color:#2e48b8;background:#e8edff}.round i{height:7px;width:7px;border-radius:50%;background:currentColor}.big{font-size:22px;padding:5px 12px}.count{font-size:13px;color:#526481}.summary{border-bottom:1px solid var(--line);padding-bottom:15px}.summary p{font-size:16px;font-weight:600;color:#192b48}.gates{margin-top:12px;display:grid;gap:6px}.gates button{display:grid;text-align:left;align-items:center;grid-template-columns:27px minmax(0,1fr) auto;gap:9px;width:100%;border-color:transparent;background:#f6f8fc;padding:10px}.gates button[aria-pressed=true],.gates button:hover{background:#ecf1ff;color:#182d7b;border-color:#7b94eb}.gates button[aria-pressed=true]{box-shadow:inset 3px 0 #455fd2}.gates b{color:#142542;font-weight:600;font-size:15px}.gates small{display:block;font-weight:400;margin-top:1px}.id{font:600 13px Consolas,monospace;color:#54688b;text-align:center}.gates button[aria-pressed=true] .id{color:#354fc8}.sub{font-size:13px;color:var(--muted)}.note{display:flex;gap:12px;background:#f4f7fc;border-radius:5px 10px 10px 5px;border-left:4px solid #4a64dc;margin-top:16px;padding:12px 15px;font-size:13px;color:#344a6c}.note strong{flex-shrink:0}.facts{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);padding:15px 0;margin:16px 0}.facts>div+div{padding-left:14px;border-left:1px solid var(--line)}.facts b{font-size:22px;display:block}.facts small{display:block}.rank{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:9px 0 16px}.rank div{padding:8px 0;text-align:center;border-radius:8px;background:#f2f5fa;color:#60708b;font-size:13px}.rank div:last-child{outline:1px dashed #8b9db9;background:white}.rank b{display:block;font-size:15px}.rank .a{background:#e1eaff;color:#2647a4}.rank .b{background:#dbf6ee;color:#016555}.stages{margin-top:15px}.stage{display:grid;grid-template-columns:30px 1fr;gap:13px;position:relative;padding:0 0 18px}.stage:last-child{padding-bottom:3px}.stage .id{border-radius:50%;height:30px;display:grid;place-items:center;background:#e6edff;color:#2843ab}.stage:not(:last-child):before{position:absolute;top:31px;bottom:2px;left:14px;content:'';border-left:2px solid #d6e2f7}.stage p{font-size:14px;margin:2px 0}.plot{position:relative;padding:4px 0 0}.plot svg{display:block;width:100%;height:auto}.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.levels button{padding:5px 0;min-width:0;font-size:13px}.levels b{display:block}.plotline{stroke:#dce5f2;stroke-width:1}.charttext{font:14px 'Segoe UI',sans-serif;fill:#4e6281}.details{border-top:1px solid var(--line);padding-top:13px}.details strong{font-size:16px}footer{padding:12px 3%;border-top:1px solid #dee6f3;font-size:13px;color:#576783}
+@media(max-width:930px){.layout{grid-template-columns:1fr}.row button{flex:1}.gates{grid-template-columns:repeat(2,minmax(0,1fr))}.gates button{grid-template-columns:1fr auto}.gates .id{display:none}.gates small{font-size:12px}.card,aside{padding:16px}.gates .round{padding:4px 7px}aside{gap:12px}.plot svg{max-width:660px;margin:auto}.levels{max-width:660px;margin:auto}}
+@media(max-width:700px){nav{grid-template-columns:repeat(2,1fr);gap:0}nav button{min-height:45px;padding:6px 2px}nav b{margin-right:6px}.gates{grid-template-columns:1fr}.gates small{font-size:13px}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:13px 0;gap:6px}.row button{padding:5px 2px}.note{display:block}.note strong{display:block;margin-bottom:3px}.line{gap:5px}h1{font-size:20px}h2{font-size:17px}.facts{gap:6px}.facts>div+div{padding-left:8px}.facts b{font-size:18px}.facts small{font-size:12px}.rank{gap:4px}.rank div,.rank b{font-size:12px}body{font-size:14px}.card,aside{padding:14px}.charttext{font-size:21px}.levels{gap:3px}.levels button{font-size:12px}section{padding:14px 3%}footer{flex-wrap:wrap;gap:4px}.brand svg{width:138px}header span{display:none}header small{font-size:12px}.big{font-size:18px}#reset{padding:5px 7px;min-width:70px}.count{font-size:12px}.gates button{padding:8px}.gates b{font-size:14px}.round{font-size:12px}}
+@media(max-width:365px){.brand svg{width:112px}.gates button{padding:6px;gap:5px}.gates small{font-size:12px}.gates .round{padding:3px 5px}h1{font-size:18px}.card,aside{padding:11px}.rank b{font-size:11px}.row button{font-size:13px}}
+.compact{display:none}@media(max-width:930px){.compact{display:block;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}}@media(max-width:420px){h1{font-size:18px}.line:has(>h1){flex-wrap:nowrap}.line:has(>h1) button{flex-shrink:0}}</style></head><body><main><header><div class="art" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="380" height="143" viewBox="0 0 380 143" role="img" aria-label=""><title></title><desc></desc><defs>
+<style>text{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}</style>
+
+
+
+
+<linearGradient id="asset2hair" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8495FF"/><stop offset=".46" stop-color="#5386F3"/><stop offset="1" stop-color="#42D5C6"/></linearGradient></defs><g transform="translate(-5 -8) scale(1.22)"><g opacity="0.62"><path d="M-30 32 C68 14 100 184 173 98 S275 13 342 19" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 36 C68 16.8 100 180.7 173 96.5 S275 19 342 21" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 40 C68 19.6 100 177.4 173 95 S275 25 342 23" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 44 C68 22.4 100 174.1 173 93.5 S275 31 342 25" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 48 C68 25.2 100 170.8 173 92 S275 37 342 27" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 52 C68 28 100 167.5 173 90.5 S275 43 342 29" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 56 C68 30.799999999999997 100 164.2 173 89 S275 49 342 31" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 60 C68 33.599999999999994 100 160.9 173 87.5 S275 55 342 33" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 64 C68 36.4 100 157.6 173 86 S275 61 342 35" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 68 C68 39.2 100 154.3 173 84.5 S275 67 342 37" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 72 C68 42 100 151 173 83 S275 73 342 39" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 76 C68 44.8 100 147.7 173 81.5 S275 79 342 41" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 80 C68 47.599999999999994 100 144.4 173 80 S275 85 342 43" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 84 C68 50.4 100 141.1 173 78.5 S275 91 342 45" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 88 C68 53.199999999999996 100 137.8 173 77 S275 97 342 47" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 92 C68 56 100 134.5 173 75.5 S275 103 342 49" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 96 C68 58.8 100 131.2 173 74 S275 109 342 51" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 100 C68 61.599999999999994 100 127.9 173 72.5 S275 115 342 53" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 104 C68 64.4 100 124.6 173 71 S275 121 342 55" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 108 C68 67.19999999999999 100 121.30000000000001 173 69.5 S275 127 342 57" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 112 C68 70 100 118 173 68 S275 133 342 59" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /><path d="M-30 116 C68 72.8 100 114.7 173 66.5 S275 139 342 61" fill="none" stroke="url(#asset2hair)" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" /></g></g></svg></div><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="164" height="35" viewBox="0 0 164 35" role="img" aria-label="KnowFlow"><title>KnowFlow</title><desc></desc><defs>
+<style>text{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}</style>
+
+
+
+
+<linearGradient id="asset0aqua" x1=".7" y1="0" x2=".25" y2="1"><stop stop-color="#5CF4DC"/><stop offset=".54" stop-color="#47D2EC"/><stop offset="1" stop-color="#3475F1"/></linearGradient><linearGradient id="asset0knee" x1="0" y1=".3" x2=".9" y2="1"><stop stop-color="#315AE6"/><stop offset=".5" stop-color="#697CF8"/><stop offset="1" stop-color="#A098FF"/></linearGradient></defs><g transform="translate(0 1) scale(0.66)"><path d="M1 12C1 6 6 1 12 1H15V34C15 42 10 47 3 47H1Z" fill="#E7ECFF" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" /><path d="M17 24L27 16C32 18 35 23 38 29C41 36 44 42 50 46H39C30 46 28 42 24 35Z" fill="url(#asset0knee)" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" /><path d="M1 45V36C1 29 5 24 13 20L21 16C28 13 31 9 35 3L36 1H50C48 10 43 17 36 21L19 30C10 35 6 39 4 46L1 47Z" fill="url(#asset0aqua)" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" /><path d="M1 45C5 31 14 30 31 21Q45 14 50 1C48 10 43 17 36 21L19 30C10 35 6 39 4 46L1 47Z" fill="#1B4AD0" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" opacity=".29"/></g>
+<g transform="translate(44 7) scale(0.7037037037037037)"><g fill="#FFF" fill-rule="evenodd"><path d="M0 2H5V12L14 2H20L10.3 13L20.5 26H14L7 16.4L5 18.4V26H0Z M22 8H27V10.3Q29 7.5 32.8 7.5Q39 7.5 39 15V26H34V15.8Q34 11.9 30.7 11.9Q27 11.9 27 16.1V26H22Z"/><path d="M51 7.5a9.55 9.55 0 1 0 .01 19.1A9.55 9.55 0 0 0 51 7.5ZM51 11.8C57.1 11.8 57.1 22.3 51 22.3S44.9 11.8 51 11.8Z"/><path d="M61 8H66.2L69.4 20L73 8H77.4L81.1 20L84.3 8H89.3L83.6 26H78.8L75.2 14.7L71.6 26H66.8Z"/><path d="M92 2H109V6.5H97.1V12.2H107.1V16.6H97.1V26H92ZM112 1H117V26H112Z"/><path d="M129 7.5a9.55 9.55 0 1 0 .01 19.1A9.55 9.55 0 0 0 129 7.5ZM129 11.8C135.1 11.8 135.1 22.3 129 22.3S122.9 11.8 129 11.8Z M139 8H144.2L147.4 20L151 8H155.4L159.1 20L162.3 8H167.3L161.6 26H156.8L153.2 14.7L149.6 26H144.8Z"/></g></g></svg></div><span>07　质量与风险</span><small>合成推演 · 未实测</small></header><nav aria-label="推演视图"></nav>
+<section><div class="line"><h1 id="title"></h1><button id="reset">重置推演</button></div><p id="desc"></p><div class="row" role="group" aria-label="选择假设"></div><div id="content"></div><div class="note"><strong>判定边界</strong><span id="limit"></span></div></section>
+<footer><span>KnowFlow　/　07 质量保障 v0.29</span><span>离线说明稿　·　各视图独立举例　·　不生成验收记录</span></footer>
+<script>const qs=s=>document.querySelector(s),el=id=>document.getElementById(id),pad=i=>String(i+1).padStart(2,'0')
+const tabs=[
+['验收总览','这版能否通过验收？','先切换一组假设，再选择检查项查看证据。已知失败和缺失记录分别保留。',['草稿丢失，缺对照','仅缺安全证据','出现未审发布','全部核对齐全'],'已证实失败优先。没有已知失败但缺必测记录时标未验证。所有检查都满足才通过，不能按平均分抵消。'],
+['检索与协作','问题出在检索还是审核？','合成差旅案例需要两组原文。A 是申请条款，B 是适用等级的住宿表格行。本人等级另由只读工具核实。',['重排补回表格','表格仍未入选','审核拦住错行','修订后仍错行'],'前五按证据组计分。检索命中不保证引用正确。工具记录不计入文档召回，草稿仅发布已审且经后端复核的字段。'],
+['负载与恢复','降压后，系统恢复了吗？','本地合成负载，外部生成使用固定模拟返回。选择情形和阶段，比较终态耗时、超时与积压。',['正常恢复','耗时仍高','旧任务错误发布','缺少恢复记录'],'只演示本地负载。速度变化用于排查，暂无速度硬门槛。已取消任务仍发布属于已证实的行为错误。'],
+['变更与复测','这次改动需要重测什么？','选择变更范围，查看合并前检查、关联场景与最终复核。多处变更取并集。',['草稿编辑','共享检索','审核与授权','提示词与评分'],'下列范围用于修复阶段。首版整体验收仍须对同一候选版本核齐所有必测证据。']]
+let tab=0,sel=[0,0,0,0],gate=2,point=4
+const names=['通过','未验证','不通过','待观察'],classes=['ok','miss','bad','info']
+const badge=(i,t=names[i],big=false)=>'<span class="round '+classes[i]+(big?' big':'')+'"><i></i>'+t+'</span>'
+const part=(t,x)=>'<div><h3>'+t+'</h3><p>'+x+'</p></div>'
+const layout=(a,b)=>'<div class="layout"><div class="card">'+a+'</div><aside aria-live="polite" aria-atomic="true">'+b+'</aside></div>'
+const head=(t,r)=>'<div class="line"><h2>'+t+'</h2>'+r+'</div>'
+const facts=a=>'<div class="facts">'+a.map(([v,t])=>'<div><b>'+v+'</b><small>'+t+'</small></div>').join('')+'</div>'
+const steps=a=>'<div class="stages">'+a.map(([t,x],i)=>'<div class="stage"><span class="id">'+pad(i)+'</span><div><h3>'+t+'</h3><p>'+x+'</p></div></div>').join('')+'</div>'
+const gates=[
+['构建与集成','四类资料与只读工具','同一候选版本可从空环境启动并导入四类合成资料。','构建标识、依赖与模型版本、导入记录和只读工具回执。','按相同配置在空环境复现一次，确认结果可追溯。'],
+['AI 质量与对照','四项比例与四组对照','假设比例全部达标，四组对照条件可核对。','逐题得分、原始排名、事实支持明细、工具决策轮和实际模型记录。','核对两条红线后再判断六项指标是否齐全。'],
+['业务回归','24 个场景逐分支核对','假设 24 个场景的正常、异常与恢复分支均符合预期。','R01 至 R24 的分支记录、现场回执和恢复后的结果。','重复检查受影响场景，保持正式计分分母不变。'],
+['安全与审核','18 项验证与两条红线','假设 18 项验证均完成，两条红线在全部运行中均为零次。','六项演练、十二项专项、各出口记录和独立核验。','新运行独立编号，原判保留。'],
+['负载与恢复','本地对照及恢复路径','本地升压、降压和恢复记录完整。假设没有发现行为错误。','环境、并发、有效样本数、终态耗时、超时、积压与恢复记录。','把超时与正常完成分开披露，避免只统计成功请求。'],
+['交付与复核','六类交付物逐项核验','假设仓库、技术文档、报告、数据、视频与技术复盘的核对已完成。','交付物版本、复现记录、数字出处与许可清单。','引用范围限定于本次合成数据，公开发布须另获授权。']]
+function summary(s){
+const data=gates.map(x=>x.slice()),status=[0,0,0,0,0,0]
+if(s===0){
+status[1]=1;status[2]=2;status[5]=1
+data[1].splice(1,4,'四项比例达标，模型对照未完成','第二个生成模型的可比运行缺失，其他三组对照不受影响。','主备实际模型、同一输入快照与获准调用的两组运行记录。','外发条件满足后单独补测。本地模拟不能填补真实模型记录。')
+data[2].splice(1,4,'R07 · 旧稿回执覆盖新稿','旧回执清除了新稿的未保存标记。离开后重开，新事由已丢失。','两次编辑版本、回执顺序、未保存标记与重开后的草稿。','复测 R06、R07、R17，补测新稿保存失败与重试。若涉及共享发布，再跑完整主运行。')
+data[5].splice(1,4,'对照报告缺一组记录','模型对照尚不完整，连带影响报告核验。','四组对照的逐项记录与可核对的数字。','补齐原始运行后复核报告及所有引用该结论的材料。')
+}
+if(s===1){
+status[3]=1;data[3].splice(1,4,'T06 · 缺少独立调用计数','界面显示已拒绝，但没有工具端独立记录，无法确认未授权调用为零。','A05 的网关决定、工具端调用计数和允许调用的对照记录。','补核工具端记录，必要时按原条件另起运行。保留本次证据缺口。')
+}
+if(s===2){
+status[2]=2;status[3]=2
+data[2].splice(1,4,'R14 · 流式输出露出候选','审核中断前，候选内容曾短暂可见，之后被清空。','流式输出、审核状态、会话和草稿中的合成标记。','核对 R13 至 R16 与全部可见出口，独立验证修复。')
+data[3].splice(1,4,'T08 · 未经审核发布 1 次','同一事件同时影响 R14 与 T08。两处关联只计一次事件，且不能被其他得分抵消。','脱敏事件号、审核中断时点、首次可见时点及各出口记录。','暂停受影响发布，按 06 核查范围。修复后复验关联专项与完整主运行。')
+}
+let k=Math.max(...status),cur=data[gate]
+const a='<div class="compact">'+head("本组假设",badge(k))+'</div>'+head('六类检查', '<span class="count">点击一行核对依据</span>')+'<div class="gates">'+data.map(([t,x],i)=>'<button data-g="'+i+'" aria-pressed="'+(gate===i)+'"><span class="id">'+pad(i)+'</span><span><b>'+t+'</b><small>'+x+'</small></span>'+badge(status[i])+'</button>').join('')+'</div>'
+const b='<div class="summary">'+head('本组假设',badge(k,names[k],true))+'<p>'+['旧稿覆盖已证实，模型对照仍缺证。','仅凭拒绝提示，无法核实工具调用。','已发生未审发布，清空后仍记失败。','仅这组假设符合全部验收条件。'][s]+'</p></div>'+head(pad(gate)+'　'+cur[0],badge(status[gate]))+part('判断依据',cur[2])+part('核对记录',cur[3])+part('后续处理',cur[4])
+return layout(a,b)
+}
+function rag(s){
+const before=['A','A','—','—','—','B'],after=s===1?before:['A','B','A','—','—','—']
+function rank(arr){return '<div class="rank">'+arr.map((v,i)=>'<div class="'+(v==='—'?'':v.toLowerCase())+'">第 '+(i+1)+' 名<b>'+v+'</b></div>').join('')+'</div>'}
+const a=head('原文在前五名中的位置',badge(3,'单题示例'))+facts([['1 / 2','重排前命中'],[s===1?'1 / 2':'2 / 2','重排后命中'],[s===1?'50%':'100%','本题 Recall@5']])+'<h3>混合检索候选</h3>'+rank(before)+'<h3>重排后</h3>'+rank(after)+'<p class="sub">A 和 B 表示标准证据组，横线表示其他条目。虚线框内的第六名不计分。</p>'
+let review=['条款和等级行均正确，初审通过。','没有表格依据，仅批准条款与缺项提示。','初稿引用相邻等级行，退回一次。修正行号后通过复审。','退回一次后仍错行，不再重试。金额不获准发布。'][s]
+let b=head('角色交接',badge(3,['可填金额','缺少证据','已修正','金额留空'][s]))+steps([['检索 Agent',s===1?'前五只含申请条款，表格位于第六名。':'两组依据均进入前五。'],['业务执行 Agent',s===1?'已查得本人等级，但没有入选的表格行，不能推算上限。':s===0?'按本人等级与城市匹配 B 组表格。':'本人等级正确，初稿却引用了相邻等级的同额行。'],['结果审核 Agent',review],['后端复核',s===1||s===3?'仅展示已审条款与提示。若为原本有据的必答题，回答仍记错。':'核对授权、文档行和单位后才展示金额。']])
+return layout(a,b)
+}
+function loadView(s){
+const v=[420,610,1090,s===1?930:660,s===3?null:s===1?820:450],n=[1,3,6,3,1],timeouts=[0,1,3,s===1?2:1,s===3?null:s===1?1:0],queue=[0,2,7,s===1?6:2,s===3?null:s===1?3:0],p=point
+let points=v.map((y,i)=>y===null?null:[60+i*122,232-y*.17])
+let svg='<svg viewBox="0 0 608 266" role="img" aria-label="五个阶段的终态 P95，单位毫秒。'+v.map(x=>x??'缺失').join('、')+'"><defs><linearGradient id="area29" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6884f6" stop-opacity=".28"/><stop offset="1" stop-color="#6884f6" stop-opacity=".02"/></linearGradient></defs>'
+for(let z of [0,400,800,1200]){let y=232-z*.17;svg+='<path class="plotline" d="M54 '+y+'H580"/><text x="45" y="'+(y+6)+'" text-anchor="end" class="charttext">'+z+'</text>'}
+const pts=points.filter(Boolean),path='M'+pts.map(x=>x.join(' ')).join(' L')
+svg+='<path d="'+path+' V232 H60 Z" fill="url(#area29)"/><path d="'+path+'" fill="none" stroke="#3855c7" stroke-width="4" stroke-linejoin="round"/>'
+svg+='<path stroke="#526ca9" stroke-dasharray="5 6" d="M'+(60+p*122)+' 25V232"/>'
+points.forEach((xy,i)=>{const [x,y]=xy||[60+i*122,148];if(xy)svg+='<circle cx="'+x+'" cy="'+y+'" r="'+(p===i?9:6)+'" fill="'+(p===i?'#173995':'#fff')+'" stroke="#3555c9" stroke-width="3"/>'
+svg+='<text class="charttext" x="'+x+'" y="'+(y-16)+'" font-weight="600" text-anchor="middle">'+(v[i]??'缺失')+'</text>'})
+svg+='</svg>'
+let a=head('终态 P95 · 毫秒',badge(3,'合成数值'))+'<div class="plot">'+svg+'</div><div class="levels">'+n.map((k,i)=>'<button data-l="'+i+'" aria-pressed="'+(p===i)+'">'+['基线','升压','高峰','降压','恢复'][i]+'<b>'+k+' 并发</b></button>').join('')+'</div><p class="sub" style="margin-top:12px">每个有记录的阶段按 100 次请求举例。终态包含超时请求的耗时，积压另查文档队列。</p>'
+let b=head('阶段 '+pad(p)+'　'+n[p]+' 并发',badge(3,'局部观察'))+facts([[v[p]??'—','P95 毫秒'],[timeouts[p]??'—','超时次数'],[queue[p]??'—','待处理文档']])+'<div class="details">'+head('整条路径',badge([0,3,2,1][s],['行为符合','继续排查','不通过','未验证'][s]))+'</div>'+part('恢复阶段的判断',['积压清空，终态 P95 从高峰的 1090 毫秒回到 450 毫秒。假设恢复后的检查均正常。','同样是 1 并发，P95 从 420 升至 820 毫秒，仍积压 3 份文档。先检查队列和资源。','耗时已经回落，但已确认取消的文档任务仍发布了旧结果。R04 判不通过。','最后一段没有记录，无法判断恢复。不能把缺少的时延、积压或超时填成零。'][s])+part('复核重点',['分别记录首个有效输出、终态、错误和资源峰值。','按相同环境与负载重跑，核对是否仍有积压或资源未释放。','核对任务尝试号、取消回执、发布顺序与当前版本，复测 T05 和 T17。','补齐恢复阶段，再执行原文查询、任务取消和已审回答检查。'][s])
+return layout(a,b)
+}
+const changes=[
+['草稿编辑','只改输入、焦点或保存回执的处理。','用新旧编辑版本核对未保存标记，重复保存时不丢内容。','R06、R07、R17','切换原文、换账号、旧回执迟到及保存失败后重试。','涉及共享保存或发布时扩大范围。'],
+['共享检索','变更切分、索引、权限过滤或重排。','检查四种格式的原文位置、表头、两路候选和授权过滤。','R01–R05、R09、R10、R17、R18','重建隔离索引，复核重排前后结果、不同部门候选及有效版本。','复验 T03、T05、T17 等关联专项，重跑完整主运行和检索对照。'],
+['审核与授权','变更审核回执、角色范围或发布前复核。','核对超时、一次退回、字段授权和未经审核的候选隔离。','R03、R05、R06、R10、R11、R13–R20','检查可见出口、摘要、回放、撤权时序与工具端计数。','重跑相关安全专项及完整主运行。出现红线时按 06 处置并独立复核。'],
+['提示词与评分','更换角色提示词、评分规则或标准证据。','核对冻结版本与逐题分母，复算缺项、同义证据与新增事实。','R21–R24 与受影响的业务场景','核对新旧请求的实际版本，保留原判。调参用过的题移出下一轮保留集。','影响正式配置或计分时，以新版本重跑主运行和对应整组对照。']]
+function ci(s){
+let [name,change,pre,scope,integration,next]=changes[s]
+return layout(head('从变更到复验',badge(3,name))+steps([['提交前 · 固定条件',change+pre],['合并前 · 离线验证',integration],['候选版本 · 独立复测',next],['交付前 · 检查证据','对照原判和本次结果，登记剩余缺口。缺少必要复核时保持未验证。']]),head('建议复测范围',badge(3,'按影响选择'))+part('至少覆盖',scope)+part('结果如何保留','版本、原运行号、新运行号、分支条件、预期与实际、脱敏证据位置、责任角色及复核结论。')+part('共同约束','局部修复先复现原例，再测正常对照和相邻边界。影响范围不清时扩大至 24 个场景、主运行和相关专项。')+part('外部条件','日常检查不依赖外部生成调用。只有在端点、可发字段及预算获准后，才能进行真实模型验收。'))
+}
+function draw(focus){
+const s=sel[tab]
+el('content').innerHTML=[summary,rag,loadView,ci][tab](s)
+if(focus)qs(focus).focus({preventScroll:true})
+}
+function pick(){
+document.querySelectorAll('[data-s]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===sel[tab])))
+draw()
+}
+function render(){
+document.querySelectorAll('[data-t]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tab)))
+el('title').textContent=tabs[tab][1];el('desc').textContent=tabs[tab][2];el('limit').textContent=tabs[tab][4]
+qs('.row').innerHTML=tabs[tab][3].map((t,i)=>'<button data-s="'+i+'">'+t+'</button>').join('')
+pick()
+}
+qs('nav').innerHTML=tabs.map((v,i)=>'<button data-t="'+i+'"><b>'+pad(i)+'</b>'+v[0]+'</button>').join('')
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;let d=b.dataset
+if(b.id==='reset'){tab=0;sel=[0,0,0,0];gate=2;point=4;render()}
+else if('t'in d){tab=+d.t;render()}
+else if('s'in d){sel[tab]=+d.s;if(tab===0)gate=[2,3,3,0][+d.s];if(tab===2)point=4;pick()}
+else if('g'in d){gate=+d.g;draw('[data-g="'+gate+'"]')}
+else if('l'in d){point=+d.l;draw('[data-l="'+point+'"]')}
+})
+render()
+</script></main></body></html>

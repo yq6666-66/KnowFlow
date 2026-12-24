@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 542" width="1040" height="542" role="img" aria-labelledby="title desc">
+  <title id="title">KnowFlow 上海出差问答的处理流程（提案）</title>
+  <desc id="desc">本地平台确认身份、检索制度。需要等级时才通过只读 MCP 查询本人等级。外部模型只能接收获准信息并返回建议，平台检查证据后展示有依据的回答。工具超时则保留时限并留空金额。</desc>
+  <defs>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC","PingFang SC",sans-serif;fill:#172f45}
+      .head{font-size:24px;font-weight:bold}.label{font-size:21px;font-weight:bold}
+      .note{font-size:18px;fill:#39546b}.hint{font-size:17px;fill:#075d54}
+      .line{stroke:#45617a;fill:none;stroke-width:2.5;stroke-linejoin:round;marker-end:url(#arr)}
+      .in{fill:white;stroke:#b5cbc6;stroke-width:1.6}
+    </style>
+    <marker id="arr" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#45617a"/></marker>
+  </defs>
+  <rect width="1040" height="542" rx="18" fill="#ffffff"/>
+  <text x="28" y="40" class="head">上海出差 · 查制度、核对等级、整理草稿</text>
+  <text x="1010" y="38" class="note" text-anchor="end">KnowFlow　/　03 架构提案</text>
+  <rect x="20" y="61" width="680" height="460" rx="17" fill="#eaf6f3"/>
+  <rect x="718" y="61" width="302" height="306" rx="17" fill="#edf2fc"/>
+  <text x="43" y="97" class="label" style="fill:#075d54">本地平台</text>
+  <text x="741" y="97" class="label" style="fill:#284d93">外部生成模型 API</text>
+  <rect x="42" y="117" width="267" height="98" rx="12" class="in"/>
+  <text x="62" y="155" class="label">员工提出问题</text>
+  <text x="62" y="188" class="note">确认身份与可读范围</text>
+  <path class="line" d="M309 166 H386"/>
+  <rect x="390" y="117" width="286" height="98" rx="12" class="in"/>
+  <text x="409" y="155" class="label">检索有效制度</text>
+  <text x="409" y="188" class="note">关键词、向量召回与重排</text>
+  <path class="line" d="M533 215 V261"/>
+  <rect x="42" y="265" width="267" height="92" rx="12" class="in"/>
+  <text x="62" y="300" class="label">只读 MCP 工具</text>
+  <text x="62" y="332" class="note">查询本人差旅等级</text>
+  <path class="line" d="M390 293 H314"/>
+  <path class="line" d="M309 334 H385"/>
+  <text x="349" y="280" class="hint" text-anchor="middle">按需</text>
+  <rect x="390" y="265" width="286" height="92" rx="12" fill="#0c635b"/>
+  <text x="409" y="300" class="label" style="fill:#fff">Agent 校验与调度</text>
+  <text x="409" y="332" class="note" style="fill:#def9f3">限制工具、参数与调用次数</text>
+  <rect x="741" y="117" width="256" height="118" rx="12" fill="#fff" stroke="#baccec" stroke-width="1.6"/>
+  <text x="759" y="153" class="label">理解意图，建议动作</text>
+  <text x="759" y="185" class="note">按证据拟答和起草</text>
+  <text x="759" y="213" class="note">无数据库或工具凭证</text>
+  <path class="line" d="M676 285 H905 V239"/>
+  <path class="line" d="M965 235 V346 H680"/>
+  <text x="806" y="274" class="note" text-anchor="middle">仅传获准内容</text>
+  <text x="815" y="334" class="note" text-anchor="middle">返回建议或草稿</text>
+  <path class="line" d="M533 357 V398"/>
+  <rect x="390" y="402" width="286" height="96" rx="12" class="in"/>
+  <text x="409" y="440" class="label">逐项复核</text>
+  <text x="409" y="473" class="note">权限、日期、金额与出处</text>
+  <path class="line" d="M390 450 H313"/>
+  <rect x="42" y="402" width="267" height="96" rx="12" class="in"/>
+  <text x="62" y="440" class="label">员工核对并编辑</text>
+  <text x="62" y="473" class="note">分项回答、引用和草稿</text>
+  <rect x="718" y="383" width="302" height="138" rx="17" fill="#fff3db"/>
+  <text x="740" y="422" class="label" style="fill:#8a4819">等级查询超时</text>
+  <text x="740" y="457" class="note" style="fill:#704211">引用有依据的申请时限</text>
+  <text x="740" y="488" class="note" style="fill:#704211">住宿金额留空，标明待核实</text>
+</svg>

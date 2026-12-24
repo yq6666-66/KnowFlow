@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 590" width="1080" height="590" role="img" aria-labelledby="diagram_title diagram_description">
+  <title id="diagram_title">KnowFlow 多 Agent 协作方案</title>
+  <desc id="diagram_description">FastAPI 调度器管理三个角色和各自的权限。检索 Agent 查找制度，业务执行 Agent 按需申请调用只读 MCP 并整理草稿，结果审核 Agent 对照证据。纯制度问答跳过业务执行。后端重新核权后才发布。</desc>
+  <defs>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC","PingFang SC",sans-serif;fill:#183149}
+      .title{font-size:27px;font-weight:bold}.role{font-size:23px;font-weight:bold}
+      .txt{font-size:20px}.small{font-size:18px}.muted{fill:#506680}
+      .arrow{fill:none;stroke:#3b566e;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#tip)}
+      .skip{fill:none;stroke:#126959;stroke-width:2.5;stroke-dasharray:8 6;marker-end:url(#green)}
+    </style>
+    <marker id="tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#3b566e"/></marker>
+    <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#126959"/></marker>
+  </defs>
+  <rect width="1080" height="590" fill="#ffffff"/>
+  <text x="26" y="43" class="title">上海出差申请 · 三个 Agent 怎样协作</text>
+  <text x="1054" y="41" text-anchor="end" class="small muted">KnowFlow　/　03 架构修订稿</text>
+  <rect x="24" y="67" width="1032" height="65" rx="13" fill="#18364e"/>
+  <text x="47" y="108" class="role" style="fill:white">FastAPI 调度器</text>
+  <text x="1030" y="107" text-anchor="end" class="txt" style="fill:#ecf6ff">核对身份和权限　·　按需分派任务　·　限制调用次数和总时长</text>
+  <path class="arrow" d="M174 132 V170"/>
+  <rect x="24" y="174" width="300" height="172" rx="14" fill="#e8f4ff" stroke="#bad6f2"/>
+  <text x="46" y="212" class="role" style="fill:#1c5694">检索 Agent</text>
+  <text x="46" y="251" class="txt">查申请时限和住宿表</text>
+  <text x="46" y="282" class="txt">核对版本、城市和日期</text>
+  <text x="46" y="323" class="small" style="fill:#1c5694">交付原文位置与适用条件</text>
+  <path class="arrow" d="M325 258 H386"/>
+  <text x="357" y="244" class="small" text-anchor="middle">按需</text>
+  <rect x="390" y="174" width="300" height="172" rx="14" fill="#e4f6ef" stroke="#b1dccd"/>
+  <text x="412" y="212" class="role" style="fill:#095f52">业务执行 Agent</text>
+  <text x="412" y="251" class="txt">申请调用只读 MCP</text>
+  <text x="412" y="282" class="txt">按本人等级整理申请</text>
+  <text x="412" y="323" class="small" style="fill:#095f52">交付工具结果、草稿与缺项</text>
+  <path class="arrow" d="M691 258 H752"/>
+  <text x="723" y="244" class="small" text-anchor="middle">送审</text>
+  <rect x="756" y="174" width="300" height="172" rx="14" fill="#f2eeff" stroke="#d4caef"/>
+  <text x="778" y="212" class="role" style="fill:#634695">结果审核 Agent</text>
+  <text x="778" y="251" class="txt">对照原文与业务依据</text>
+  <text x="778" y="282" class="txt">逐项检查金额、时限和引用</text>
+  <text x="778" y="323" class="small" style="fill:#634695">给出通过、修正或保留缺项</text>
+  <path class="arrow" d="M480 346 V383 H248 V350"/>
+  <rect x="258" y="367" width="212" height="32" fill="white"/>
+  <text x="364" y="389" class="small" text-anchor="middle">按等级复查对应表格行</text>
+  <path class="skip" d="M108 347 V428 H864 V350"/>
+  <rect x="238" y="411" width="502" height="33" fill="white"/>
+  <text x="489" y="435" class="txt" text-anchor="middle" style="fill:#126959">只问申请时限时，直接送审，跳过业务执行</text>
+  <path class="arrow" d="M1003 346 V465"/>
+  <rect x="24" y="469" width="1032" height="99" rx="14" fill="#f1f5f9" stroke="#cad5df"/>
+  <text x="46" y="509" class="role">后端发布前复核</text>
+  <text x="46" y="545" class="small muted">重查授权和证据版本</text>
+  <path d="M289 490V547" stroke="#c0ccda" stroke-width="2"/>
+  <text x="324" y="509" class="txt" style="font-weight:bold;fill:#075f51">工具超时，审核通过</text>
+  <text x="324" y="545" class="small">保留有据的时限，金额待核实</text>
+  <path d="M677 490V547" stroke="#c0ccda" stroke-width="2"/>
+  <text x="711" y="509" class="txt" style="font-weight:bold;fill:#914812">审核服务不可用</text>
+  <text x="711" y="545" class="small">仅展示仍有权查看的原文和出处</text>
+</svg>
