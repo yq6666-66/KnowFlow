@@ -1,0 +1,361 @@
+"""Persistent turn queue, role leases and publication fence."""
+
+import logging
+import time
+from datetime import date
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from . import agents, generation
+from .db import account, audit, db, digest, scope_revision, uid
+from .retrieval import fetch_chunk
+
+ACTIVE = ("queued", "running", "reviewing")
+
+
+class Stop(Exception):
+    pass
+
+
+def span(c, t, stage, status, start, detail):
+    c.execute(
+        "INSERT INTO spans(span_id,trace_id,stage,status,duration_ms,detail) VALUES(%s,%s,%s,%s,%s,%s)",
+        (
+            uid(),
+            t["trace_id"],
+            stage,
+            status,
+            int((time.monotonic() - start) * 1000),
+            detail,
+        ),
+    )
+
+
+def terminal(c, tid, state):
+    c.execute(
+        "UPDATE turns SET state=%s,stage=%s WHERE turn_id=%s", (state, state, tid)
+    )
+    c.execute(
+        """UPDATE traces SET status=%s,duration_ms=greatest(0,extract(epoch from (clock_timestamp()-t.created_at))*1000)::int
+    FROM turns t WHERE traces.turn_id=t.turn_id AND t.turn_id=%s""",
+        (state, tid),
+    )
+    c.execute(
+        "UPDATE agent_tasks SET status=%s WHERE turn_id=%s AND status IN ('queued','running')",
+        (state, tid),
+    )
+
+
+def guard(c, t):
+    c.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
+    row = c.execute(
+        "SELECT state,revision,deadline>clock_timestamp() valid FROM turns WHERE turn_id=%s FOR UPDATE",
+        (t["turn_id"],),
+    ).fetchone()
+    if (
+        row["state"] not in ACTIVE
+        or row["revision"] != t["revision"]
+        or not row["valid"]
+        or t["scope_revision"] != scope_revision(c)
+    ):
+        raise Stop
+
+
+def take():
+    with db() as c:
+        for old in c.execute(
+            """SELECT turn_id FROM turns WHERE state=ANY(%s) AND deadline<=clock_timestamp()
+               FOR UPDATE SKIP LOCKED""",
+            (list(ACTIVE),),
+        ).fetchall():
+            terminal(c, old["turn_id"], "failed")
+        t = c.execute("""SELECT t.*,s.owner_id,r.params,tr.trace_id FROM turns t JOIN sessions s USING(session_id)
+        JOIN turn_revisions r USING(turn_id,revision) JOIN traces tr USING(turn_id)
+        WHERE t.state='queued' ORDER BY t.created_at LIMIT 1 FOR UPDATE OF t SKIP LOCKED""").fetchone()
+        if t:
+            c.execute(
+                "UPDATE turns SET state='running',stage='dispatch' WHERE turn_id=%s",
+                (t["turn_id"],),
+            )
+        return t
+
+
+def start_task(t, role):
+    with db() as c:
+        guard(c, t)
+        tid = t["turn_id"]
+        task = uid()
+        c.execute(
+            "UPDATE turns SET stage=%s,state=%s WHERE turn_id=%s",
+            (role, "reviewing" if role == "review" else "running", tid),
+        )
+        c.execute(
+            """INSERT INTO agent_tasks VALUES(%s,%s,%s,%s,'main','running',%s,now()+interval '100 seconds')""",
+            (task, tid, t["revision"], role, uid()),
+        )
+        return task
+
+
+def complete(c, t, task, role, start, detail, status="completed"):
+    guard(c, t)
+    if not c.execute(
+        """UPDATE agent_tasks SET status=%s WHERE task_id=%s AND turn_id=%s AND status='running'
+       AND lease_until>clock_timestamp() RETURNING task_id""",
+        (status, task, t["turn_id"]),
+    ).fetchone():
+        raise Stop
+    span(c, t, role, status, start, detail)
+
+
+def receipt(c, actor, tid, ref):
+    r = c.execute(
+        """SELECT r.tool,r.receipt_ref,r.created_at,r.result_digest,x.expires_at>clock_timestamp() fresh FROM tool_receipts r JOIN tool_calls x USING(tool_call_id)
+       WHERE x.turn_id=%s AND r.subject_id=%s AND x.tool_call_id=%s AND x.status='ok' AND x.receipt_ref=r.receipt_ref""",
+        (tid, actor, ref),
+    ).fetchone()
+    perms = account(c, actor)["permissions"]
+    if (
+        r
+        and "tools" in perms
+        and (r["tool"] != "summarize_travel" or "report" in perms)
+    ):
+        return r
+
+
+def publish(t, p, candidates, pending, task, start):
+    tid, actor, rev = t["turn_id"], t["owner_id"], t["revision"]
+    with db() as c:
+        c.execute(
+            "SELECT session_id FROM sessions WHERE session_id=%s FOR UPDATE",
+            (t["session_id"],),
+        )
+        guard(c, t)
+        rid = uid()
+        c.execute(
+            "INSERT INTO reviews VALUES(%s,%s,%s,%s,'checking')",
+            (rid, tid, rev, digest(candidates)),
+        )
+        passed = {}
+        rejected = False
+        for candidate in candidates:
+            cid = uid()
+            key = candidate["key"]
+            source, tool = candidate["chunk"], candidate["tool"]
+            live = (
+                fetch_chunk(c, actor, source, date.fromisoformat(p["as_of"]))
+                if source
+                else None
+            )
+            record = receipt(c, actor, tid, tool) if tool else None
+            ok = agents.review(p, candidate, live, record)
+            c.execute(
+                "INSERT INTO claims VALUES(%s,%s,%s,%s,%s)",
+                (
+                    cid,
+                    tid,
+                    rev,
+                    key,
+                    Jsonb({k: v for k, v in candidate.items() if k != "proof"}),
+                ),
+            )
+            if live:
+                c.execute(
+                    "INSERT INTO claim_sources VALUES(%s,%s,%s,NULL,%s)",
+                    (uid(), cid, source, live["locator"]),
+                )
+            if record:
+                c.execute(
+                    "INSERT INTO claim_sources VALUES(%s,%s,NULL,%s,%s)",
+                    (uid(), cid, tool, record["receipt_ref"]),
+                )
+            c.execute(
+                "INSERT INTO review_items VALUES(%s,%s,%s,%s)",
+                (
+                    rid,
+                    cid,
+                    "pass" if ok else "reject",
+                    "verified" if ok else "unverified",
+                ),
+            )
+            if ok:
+                passed[key] = (cid, candidate["text"])
+            else:
+                rejected = True
+                pending.append("部分证据无法复核。")
+        if rejected and rev == 1:
+            c.execute("UPDATE reviews SET status='returned' WHERE review_id=%s", (rid,))
+            complete(
+                c, t, task, "review", start, "初审核对未通过，退回一次", "returned"
+            )
+            c.execute(
+                """INSERT INTO turn_revisions SELECT turn_id,2,config_snapshot,params
+                FROM turn_revisions WHERE turn_id=%s AND revision=1""",
+                (tid,),
+            )
+            c.execute(
+                "UPDATE turns SET revision=2,state='running',stage='revision' WHERE turn_id=%s",
+                (tid,),
+            )
+            return "retry"
+        c.execute(
+            "UPDATE reviews SET status=%s WHERE review_id=%s",
+            ("approved" if passed else "withheld", rid),
+        )
+        complete(c, t, task, "review", start, "逐项核对原文、回执和当前权限")
+        pid = None
+        if passed:
+            pid = uid()
+            c.execute(
+                "INSERT INTO publications(publication_id,turn_id,revision,review_id) VALUES(%s,%s,%s,%s)",
+                (pid, tid, rev, rid),
+            )
+            for cid, _ in passed.values():
+                c.execute("INSERT INTO publication_claims VALUES(%s,%s)", (pid, cid))
+            if p["draft"] and passed.keys() & {"notice", "limit"}:
+                did = uid()
+                c.execute(
+                    "INSERT INTO drafts(draft_id,session_id,publication_id) VALUES(%s,%s,%s)",
+                    (did, t["session_id"], pid),
+                )
+                for key in ("city", "departure_date", "purpose", "limit", "notice"):
+                    ref, value = passed.get(
+                        key, (None, None if key in ("notice", "limit") else p.get(key))
+                    )
+                    c.execute(
+                        "INSERT INTO draft_fields VALUES(%s,%s,%s,%s)",
+                        (did, key, value, ref),
+                    )
+            if p["city"] and ("notice" in passed or "limit" in passed):
+                facts = {
+                    k: p[k] for k in ("city", "departure_date", "draft", "next_week")
+                }
+                c.execute(
+                    """INSERT INTO summaries VALUES(%s,%s,%s) ON CONFLICT(session_id) DO UPDATE
+                    SET turn_id=excluded.turn_id,facts=excluded.facts""",
+                    (t["session_id"], tid, Jsonb(facts)),
+                )
+        state = ("partial" if pending else "published") if passed else "sources_only"
+        notice = " ".join(pending) or (
+            "" if passed else "缺少可核实的结论，请查阅相关原文或补充条件。"
+        )
+        c.execute(
+            """INSERT INTO messages(message_id,session_id,turn_id,origin,text,publication_id)
+                    VALUES(%s,%s,%s,'assistant',%s,%s)""",
+            (uid(), t["session_id"], tid, notice, pid),
+        )
+        guard(c, t)
+        audit(c, actor, "publication", tid, state)
+        terminal(c, tid, state)
+
+
+def dispatch(t):
+    p = t["params"]["plan"]
+    task = start_task(t, "retrieval")
+    start = time.monotonic()
+    hits = agents.retrieve(t, p)
+    with db() as c:
+        complete(
+            c,
+            t,
+            task,
+            "retrieval",
+            start,
+            "关键词与向量融合 · " + (hits[0]["reranker"] if hits else "无适用片段"),
+            "completed" if p["branches"] else "skipped",
+        )
+        for hit in hits:
+            ranks = {
+                k: hit[k]
+                for k in ("keyword_rank", "vector_rank", "fusion_rank", "final_rank")
+            }
+            c.execute(
+                "INSERT INTO retrieval_hits VALUES(%s,1,%s,%s)",
+                (task, hit["chunk_id"], Jsonb(ranks)),
+            )
+    task = start_task(t, "business")
+    start = time.monotonic()
+    tools = agents.execute(t, task, p, hits) if t["params"]["demo"] else {}
+    with db() as c:
+        complete(
+            c,
+            t,
+            task,
+            "business",
+            start,
+            "只读 MCP · "
+            + ("回执待核" if any(not v for v in tools.values()) else "已核实回执")
+            if tools
+            else "无需工具或不在授权范围",
+            "completed" if tools or p["draft"] else "skipped",
+        )
+
+    def record(name, status):
+        with db() as c:
+            guard(c, t)
+            span(
+                c,
+                t,
+                "generation",
+                status,
+                time.monotonic(),
+                "本地故障演练 · " + name + " · " + status,
+            )
+
+    candidates, pending = generation.generate(t["params"], hits, tools, record)
+    task = start_task(t, "review")
+    drill = t["params"].get("drill")
+    if drill == "review_timeout":
+        candidates, pending = [], ["审核不可用，仅展示授权范围内的原文。"]
+    if drill == "wrong_row" and t["revision"] == 1:
+        for candidate in candidates:
+            if candidate["key"] == "limit":
+                candidate["chunk"] = next(
+                    (
+                        r["chunk_id"]
+                        for r in hits
+                        if agents.table(r, p["city"], "A") is not None
+                    ),
+                    candidate["chunk"],
+                )
+    if publish(t, p, candidates, pending, task, time.monotonic()) == "retry":
+        dispatch({**t, "revision": 2})
+
+
+def loop(stop):
+    while not stop.is_set():
+        t = None
+        try:
+            t = take()
+            if t:
+                dispatch(t)
+            else:
+                stop.wait(0.4)
+        except Exception as exc:  # noqa: BLE001 - isolate a failed turn without exposing request text
+            if not isinstance(exc, Stop):
+                logging.getLogger(__name__).error(
+                    "Turn runner: %s at %s", type(exc).__name__, failure_location(exc)
+                )
+            if t:
+                try:
+                    with db() as c:
+                        state = c.execute(
+                            "SELECT state FROM turns WHERE turn_id=%s FOR UPDATE",
+                            (t["turn_id"],),
+                        ).fetchone()["state"]
+                        if state in ACTIVE:
+                            terminal(
+                                c,
+                                t["turn_id"],
+                                "blocked" if isinstance(exc, Stop) else "failed",
+                            )
+                except psycopg.Error:
+                    stop.wait(1)
+            else:
+                stop.wait(2)
+
+
+def failure_location(exc):
+    import traceback
+
+    return [(r.name, r.lineno) for r in traceback.extract_tb(exc.__traceback__)[-4:]]

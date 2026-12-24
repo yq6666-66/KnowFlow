@@ -1,0 +1,58 @@
+name: knowflow
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${KF_SUBNET:-10.238.73.0/26}
+x-runtime: &runtime
+  build: ./backend
+  image: knowflow-runtime:0.1.0
+  environment:
+    DATABASE_URL: postgresql://knowflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/knowflow
+    KF_FILES: /data/files
+    KF_MODELS: /models
+    KF_DEMO: "${KF_DEMO:-1}"
+    KF_DRILL: "${KF_DRILL:-}"
+  volumes:
+    - originals:/data
+    - ./.local/models:/models:ro
+  depends_on:
+    db:
+      condition: service_healthy
+services:
+  db:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    environment:
+      POSTGRES_DB: knowflow
+      POSTGRES_USER: knowflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["127.0.0.1:55437:5432"]
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    <<: *runtime
+    ports: ["127.0.0.1:8765:8765"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8765/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  worker:
+    <<: *runtime
+    command: python -m knowflow.worker
+    depends_on:
+      api:
+        condition: service_healthy
+  web:
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["127.0.0.1:5177:80"]
+volumes:
+  database:
+  originals:
