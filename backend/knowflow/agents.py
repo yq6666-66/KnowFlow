@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from .db import account, db, digest
 from .gateway import call_tool
-from .retrieval import search, terms, today, visible_versions
+from .retrieval import DEFAULT_POOL, search, terms, today, visible_versions
 
 
 def plan(question, fields, memory):
@@ -100,13 +100,16 @@ def retrieve(turn, p):
         return []
     actor = turn["owner_id"]
     when = date.fromisoformat(p["as_of"])
+    # A terse correction lacks the original conditions. Retain all fused rows
+    # for field-level checks, even when another branch dominates the ranking.
+    query = " ".join(dict.fromkeys([p["question"], *p["branches"]]))
     with db() as c:
         rows = search(
             c,
             actor,
-            p["question"],
+            query,
             turn["params"]["knowledge_base_ids"],
-            limit=12,
+            limit=DEFAULT_POOL,
             as_of=when,
             branches=p["branches"],
         )

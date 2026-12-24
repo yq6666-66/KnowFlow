@@ -14,7 +14,7 @@ from knowflow.seed import initialize
 
 
 @pytest.fixture
-def api(monkeypatch, tmp_path):
+def api(monkeypatch, tmp_path, request):
     if os.getenv("KF_TEST_DB") != "1":
         pytest.skip("local integration database only")
     name = "test_chat_" + uuid4().hex
@@ -24,7 +24,10 @@ def api(monkeypatch, tmp_path):
     try:
         monkeypatch.setenv("PGOPTIONS", f"-c search_path={name},public")
         monkeypatch.setenv("KF_FILES", str(tmp_path))
-        monkeypatch.setenv("KF_MODELS", str(tmp_path))
+        if not getattr(request, "param", False):
+            monkeypatch.setenv("KF_MODELS", str(tmp_path))
+        elif os.getenv("KF_TEST_MODELS") != "1":
+            pytest.skip("requires local retrieval models")
         monkeypatch.setenv("KF_DEMO", "1")
         initialize()
         a = TestClient(app, base_url="http://testserver/api/v1/")
@@ -51,6 +54,7 @@ def ask(api, q):
     return a.get("turns/" + t["turn_id"]).json()
 
 
+@pytest.mark.parametrize("api", [False, True], indirect=True, ids=["local", "onnx"])
 def test_travel_history_and_revocation(api):
     a, sid = api
     result = ask(api, "下周去上海出差，住宿标准是多少，需提前申请吗？请起草申请。")
@@ -67,7 +71,10 @@ def test_travel_history_and_revocation(api):
     path = "drafts/" + d["draft_id"]
     assert a.patch(path, json=edit).json()["fields"]["purpose"] == "参会"
     assert a.patch(path, json=dict(edit, request_id="save-again")).status_code == 409
-    revised = ask(api, "改成杭州呢？")["draft"]["fields"]
+    correction = ask(api, "改成杭州呢？")
+    assert correction["state"] == "published"
+    revised = correction["draft"]["fields"]
+    assert "2 个工作日" in revised["notice"]
     assert "450 元" in revised["limit"] and revised["purpose"] == "参会"
     assert (
         a.patch(
