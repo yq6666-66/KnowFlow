@@ -8,6 +8,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
+from . import deepseek
 from .agents import plan
 from .db import (
     account,
@@ -99,6 +100,7 @@ class Question(Mutation):
     knowledge_base_ids: list[str] | None = Field(default=None, max_length=100)
     trip_fields: Trip | None = None
     supersedes_turn_id: str | None = None
+    generation_model: str | None = None
 
 
 @router.post("/sessions/{sid}/messages", status_code=202)
@@ -115,6 +117,19 @@ def send(sid: str, body: Question, user=CHAT_USER):
             c, user, "message", body.request_id, dict(**body.model_dump(), sid=sid)
         ):
             return old
+        if body.generation_model is not None:
+            if (
+                body.generation_model not in deepseek.MODELS
+                or body.question not in deepseek.CHAT
+                or selected is not None
+                or body.trip_fields is not None
+                or body.supersedes_turn_id
+            ):
+                raise HTTPException(
+                    422, "外部模型仅接受原样选择的合成示例，不含额外字段。"
+                )
+            if not deepseek.status()["enabled"]:
+                raise HTTPException(409, "本次外部生成未启用或额度不足。")
         prior = body.supersedes_turn_id
         if prior:
             old = require(
@@ -137,7 +152,9 @@ def send(sid: str, body: Question, user=CHAT_USER):
             WHERE m.session_id=%s""",
             (sid,),
         ).fetchone()
-        if memory and render(c, user, memory["turn_id"])["visibility"] != "visible":
+        if body.generation_model or (
+            memory and render(c, user, memory["turn_id"])["visibility"] != "visible"
+        ):
             memory = None
         try:
             p = plan(
@@ -168,6 +185,7 @@ def send(sid: str, body: Question, user=CHAT_USER):
                 Jsonb(
                     {
                         "plan": p,
+                        "generation_model": body.generation_model,
                         "knowledge_base_ids": selected,
                         "demo": os.getenv("KF_DEMO", "1") == "1",
                         "drill": os.getenv("KF_DRILL", ""),
@@ -275,6 +293,8 @@ def render(c, user, tid):
     }
     if "trace" in account(c, user)["permissions"]:
         out["trace_id"] = row["trace_id"]
+    if model := params.get("generation_model"):
+        out.update(mode="deepseek", model=model, usage=deepseek.usage(c, tid))
     if row["state"] not in ("published", "partial", "sources_only"):
         return out
     out["text"] = row["text"]
@@ -323,6 +343,14 @@ def render(c, user, tid):
         return dict(out, visibility="hidden", text="来源或访问范围已变化，请重新提问。")
     if len(visible) != len(claims):
         out.update(state="partial", text="部分来源已不可用。")
+    elif model:
+        summary = c.execute(
+            """SELECT summary FROM generated_summaries JOIN deepseek_attempts USING(attempt_id)
+               WHERE publication_id=%s AND prompt_version=%s""",
+            (pid, deepseek.CHAT_VERSION),
+        ).fetchone()
+        if summary:
+            out["generated_text"] = summary["summary"]
     if d := c.execute(
         "SELECT draft_id,draft_revision FROM drafts WHERE publication_id=%s", (pid,)
     ).fetchone():
@@ -486,4 +514,4 @@ def trace(ref: str, user=CHAT_USER):
             "SELECT span_id,stage,status,duration_ms,detail FROM spans WHERE trace_id=%s ORDER BY created_at",
             (ref,),
         ).fetchall()
-        return dict(**row, spans=spans, usage={"tokens": None, "cost": None})
+        return dict(**row, spans=spans, usage=deepseek.usage(c, row["turn_id"]))

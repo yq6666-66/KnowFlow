@@ -1,4 +1,4 @@
-"""Local retrieval experiments. An experiment never enters the chat publication path."""
+"""Retrieval and model experiments never enter the chat publication path."""
 
 from __future__ import annotations
 
@@ -20,7 +20,8 @@ from ..retrieval import (
     today,
     visible_versions,
 )
-from .benchmark import REVISION
+from . import model_eval
+from .benchmark import REVISION, benchmark
 from .scoring import rank_metrics, summarize
 from .store import evaluator
 
@@ -218,10 +219,10 @@ def _measure(conn, config, case, groups, variants):
     return results
 
 
-def _summary(cases, observations):
+def _summary(cases, observations, config=None, variant=None):
     by_case = {obs["case_id"]: obs for obs in observations}
     results = [by_case.get(c["case_id"], _base(c)) for c in cases]
-    return {
+    summary = {
         **summarize(results),
         "degraded": sum(bool(r.get("degraded")) for r in results),
         "latency_scope": "retrieval_only",
@@ -229,15 +230,25 @@ def _summary(cases, observations):
         "token_usage": None,
         "diagnostic_only": True,
     }
+    if config and "model_plan" in config:
+        summary.update(model_eval.summary(observations, config, variant))
+    return summary
 
 
-def enqueue(conn, actor, dataset_revision, experiment, cases):
+def enqueue(
+    conn, actor, dataset_revision, experiment, cases, *, limit=3, confirmed=False
+):
     comparison_id = uid()
     config = snapshot(conn, actor, dataset_revision)
-    initial = _summary(cases, [])
+    if experiment == "models":
+        config["model_plan"] = model_eval.plan(
+            dataset_revision, cases, limit, confirmed
+        )
+        config.update(scope="synthetic_documents", generator="deepseek")
     ids = {}
     for position, variant in enumerate(VARIANTS[experiment]):
         ids[variant] = uid()
+        initial = _summary(cases, [], config, variant)
         conn.execute(
             """
             INSERT INTO evaluation_runs(run_id,comparison_id,position,dataset_revision,
@@ -266,10 +277,16 @@ def enqueue(conn, actor, dataset_revision, experiment, cases):
 
 
 def _check(conn, config):
-    if (
-        not evaluator(conn, config["actor"])
-        or snapshot(conn, config["actor"], config["dataset_revision"]) != config
-    ):
+    if not evaluator(conn, config["actor"]):
+        raise _SnapshotChanged
+    current = snapshot(conn, config["actor"], config["dataset_revision"])
+    if plan := config.get("model_plan"):
+        if plan["enabled"] and plan["prompt_version"] != model_eval.prompt_version():
+            raise _SnapshotChanged
+        current.update(
+            model_plan=plan, scope="synthetic_documents", generator="deepseek"
+        )
+    if current != config:
         raise _SnapshotChanged
 
 
@@ -277,14 +294,102 @@ class _SnapshotChanged(Exception):
     pass
 
 
-def _finish(conn, run_id, cases, results, status, reason):
+def _finish(conn, row, cases, results, status, reason):
     conn.execute(
         """
         UPDATE evaluation_runs SET status=%s,reason=%s,summary=%s,finished_at=now()
         WHERE run_id=%s AND status='running'
     """,
-        (status, reason, Jsonb(_summary(cases, results)), run_id),
+        (
+            status,
+            reason,
+            Jsonb(_summary(cases, results, row["config_snapshot"], row["variant"])),
+            row["run_id"],
+        ),
     )
+
+
+def _save(conn, row, cases, case, observations, result):
+    conn.execute(
+        """INSERT INTO case_results(run_id,case_id,scored_turn,result)
+           VALUES (%s,%s,%s,%s)""",
+        (row["run_id"], case["case_id"], case["scoring_turn"], Jsonb(result)),
+    )
+    observations.append(result)
+    summary = _summary(cases, observations, row["config_snapshot"], row["variant"])
+    if not conn.execute(
+        """UPDATE evaluation_runs SET completed=completed+1,summary=%s,updated_at=now()
+            WHERE run_id=%s AND status='running' RETURNING run_id""",
+        (Jsonb(summary), row["run_id"]),
+    ).fetchone():
+        raise _SnapshotChanged
+
+
+def _model_cases(rows, cases, sources):
+    """A pair shares one ordered evidence bundle. No HTTP call holds a DB transaction."""
+    config = rows[0]["config_snapshot"]
+    plan = config["model_plan"]
+    selected = plan["case_ids"]
+    if (
+        cases != benchmark()
+        or len(rows) != 2
+        or any(r["config_snapshot"] != config for r in rows)
+    ):
+        raise _SnapshotChanged
+    measured = {r["variant"]: [] for r in rows}
+    labels = {c["case_id"]: c for c in cases}
+    ordered = [labels[k] for k in selected] + [
+        c for c in cases if c["case_id"] not in selected
+    ]
+    for case in ordered:
+        chosen = case["case_id"] in selected
+        reason = "本题未纳入本次模型实验。"
+        evidence = None
+        if chosen and plan["enabled"]:
+            with db() as conn:
+                _check(conn, config)
+                base = _measure(
+                    conn, config, case, sources.get(case["case_id"]), ["hybrid"]
+                )["hybrid"]
+                evidence = model_eval.prepare(conn, config, case, base)
+                reason = "缺少获准的完整合成证据或索引不匹配，未发送。"
+        elif chosen:
+            reason = "未确认外发或生成服务不可用，未发送。"
+        for row in rows:
+            if evidence:
+                with db() as conn:
+                    _check(conn, config)
+                    if not conn.execute(
+                        "SELECT 1 FROM evaluation_runs WHERE run_id=%s AND status='running'",
+                        (row["run_id"],),
+                    ).fetchone():
+                        raise _SnapshotChanged
+                result = model_eval.observe(row, config, case, evidence, base)
+            else:
+                result = {**_observation(case, reason=reason), "selected": chosen}
+            with db() as conn:
+                conn.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
+                _check(conn, config)
+                _save(conn, row, cases, case, measured[row["variant"]], result)
+
+    with db() as conn:
+        _check(conn, config)
+        for row in rows:
+            observations = measured[row["variant"]]
+            stats = model_eval.summary(observations, config, row["variant"])
+            reason = (
+                "仅对选定合成文档题进行模型诊断，事实短语及引用组命中不等于独立复核。"
+            )
+            if stats["missing"]:
+                reason = "生成结果不完整，未测、失败、预算不足及模型不符均不计通过。"
+            _finish(
+                conn,
+                row,
+                cases,
+                observations,
+                "unverified" if stats["missing"] else "completed",
+                reason,
+            )
 
 
 def execute(comparison_id):
@@ -328,13 +433,16 @@ def _run(comparison_id):
         """,
             (rows[0]["dataset_revision"],),
         ).fetchone()["cases"]
-    unavailable = experiment in {"agents", "models"}
+    unavailable = experiment == "agents"
     with db() as conn:
         _check(conn, config)
         sources = {} if unavailable else _bind_sources(conn, config, cases)
+    if experiment == "models":
+        _model_cases(rows, cases, sources)
+        return
     variants = [row["variant"] for row in rows]
     measured = {v: [] for v in variants}
-    no_generator = "未启用外部生成模型，未执行候选生成与独立复核。"
+    no_generator = "单 Agent 与三 Agent 的独立候选对照尚未启用。"
     for case in cases:
         with db() as conn:
             _check(conn, config)
@@ -348,27 +456,7 @@ def _run(comparison_id):
             _check(conn, config)
             for row in rows:
                 variant = row["variant"]
-                result = results[variant]
-                measured[variant].append(result)
-                conn.execute(
-                    """
-                    INSERT INTO case_results(run_id,case_id,scored_turn,result)
-                    VALUES (%s,%s,%s,%s)
-                """,
-                    (
-                        row["run_id"],
-                        case["case_id"],
-                        case["scoring_turn"],
-                        Jsonb(result),
-                    ),
-                )
-                conn.execute(
-                    """
-                    UPDATE evaluation_runs SET completed=completed+1,summary=%s,updated_at=now()
-                    WHERE run_id=%s AND status='running'
-                """,
-                    (Jsonb(_summary(cases, measured[variant])), row["run_id"]),
-                )
+                _save(conn, row, cases, case, measured[variant], results[variant])
     with db() as conn:
         _check(conn, config)
         for row in rows:
@@ -385,7 +473,7 @@ def _run(comparison_id):
                 reason = "重排降级，实际融合结果仅供诊断。"
             _finish(
                 conn,
-                row["run_id"],
+                row,
                 cases,
                 results,
                 "unverified" if unavailable or missing else "completed",

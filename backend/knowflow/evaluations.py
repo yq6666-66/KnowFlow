@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from .cases import model_eval
 from .cases.benchmark import benchmark, resolve_calls
 from .cases.runs import enqueue, execute, paired
 from .cases.scoring import normalize
@@ -53,6 +54,8 @@ class Freeze(RequestBody):
 class Start(RequestBody):
     dataset_revision: str
     experiment: Literal["retrieval", "rerank", "agents", "models", "single"]
+    model_case_limit: int = Field(default=3, ge=1, le=model_eval.MAX_CASES, strict=True)
+    confirm_external: bool = Field(default=False, strict=True)
 
 
 class Review(RequestBody):
@@ -235,13 +238,24 @@ def freeze(dataset_id: str, body: Freeze, actor: Actor):
         return finish(conn, actor, "dataset_version", body, result)
 
 
-def _launch(conn, actor, revision, experiment, tasks):
+def _launch(conn, actor, revision, experiment, tasks, *, limit=3, confirmed=False):
     row = conn.execute(
-        "SELECT cases FROM dataset_versions WHERE dataset_revision=%s", (revision,)
+        "SELECT cases,content_digest FROM dataset_versions WHERE dataset_revision=%s",
+        (revision,),
     ).fetchone()
     if not row:
         invisible()
-    result = enqueue(conn, actor, revision, experiment, row["cases"])
+    if experiment == "models" and digest(row["cases"]) != row["content_digest"]:
+        raise HTTPException(409, "冻结题集摘要不一致。")
+    result = enqueue(
+        conn,
+        actor,
+        revision,
+        experiment,
+        row["cases"],
+        limit=limit,
+        confirmed=confirmed,
+    )
     tasks.add_task(execute, result["comparison_id"])
     return result
 
@@ -251,7 +265,15 @@ def start(body: Start, actor: Actor, tasks: BackgroundTasks):
     with db() as conn:
         if replay := begin(conn, actor, "evaluation_run", body.dataset_revision, body):
             return replay
-        result = _launch(conn, actor, body.dataset_revision, body.experiment, tasks)
+        result = _launch(
+            conn,
+            actor,
+            body.dataset_revision,
+            body.experiment,
+            tasks,
+            limit=body.model_case_limit,
+            confirmed=body.confirm_external,
+        )
         return finish(conn, actor, "evaluation_run", body, result)
 
 
@@ -322,6 +344,25 @@ def comparison(comparison_id: str, actor: Actor):
             "reason": "当前运行未提供完整可比的对照结果。",
             "paired": None,
         }
+        if (
+            experiment == "models"
+            and len(rows) == 2
+            and rows[0]["config_snapshot"] == rows[1]["config_snapshot"]
+            and (plan := rows[0]["config_snapshot"].get("model_plan"))
+            and all(r["status"] in ("completed", "unverified") for r in rows)
+        ):
+            samples = [
+                [
+                    x["result"]
+                    for x in conn.execute(
+                        "SELECT result FROM case_results WHERE run_id=%s",
+                        (r["run_id"],),
+                    )
+                ]
+                for r in rows
+            ]
+            stats = model_eval.paired(*samples, plan)
+            result.update(paired=stats, reason=stats["reason"])
         if experiment in {"retrieval", "rerank"} and all(
             r["status"] == "completed"
             and r["config_snapshot"] == rows[0]["config_snapshot"]
@@ -368,8 +409,12 @@ def cases(
     domain: str | None = None,
 ):
     with db() as conn:
-        labels = _labels(conn, _run(conn, actor, run_id))
+        run = _run(conn, actor, run_id)
+        labels = _labels(conn, run)
         rows = conn.execute(_CASES + " ORDER BY c.case_id", (run_id,)).fetchall()
+        if plan := run["config_snapshot"].get("model_plan"):
+            order = {key: i for i, key in enumerate(plan["case_ids"])}
+            rows.sort(key=lambda row: order.get(row["case_id"], len(order)))
         items = []
         for row in rows:
             sample = labels[row["case_id"]]
@@ -409,7 +454,17 @@ def case_detail(run_id: str, case_id: str, actor: Actor):
         hits = []
         for hit in item["hits"]:
             chunk = fetch_chunk(conn, actor, hit["chunk_id"])
-            if chunk is None or chunk["build_id"] != hit["build_id"]:
+            if (
+                chunk is None
+                or chunk["build_id"] != hit["build_id"]
+                or (
+                    hit.get("text_digest")
+                    and (
+                        chunk["requires_review"]
+                        or digest(chunk["text"]) != hit["text_digest"]
+                    )
+                )
+            ):
                 hits.append(
                     {
                         "final_rank": hit["final_rank"],
@@ -421,6 +476,13 @@ def case_detail(run_id: str, case_id: str, actor: Actor):
             else:
                 hits.append({**chunk, **hit})
         item["hits"] = hits
+        if item.get("generation") and any(
+            r.get("status") == "unavailable" for r in hits
+        ):
+            item["generation"].update(generated_text=None, citation_ids=[])
+            item.update(
+                status="unverified", reason="原始证据已更改或不可见，隐藏历史生成内容。"
+            )
         item["expected_mcp_calls"] = resolve_calls(
             item, run["config_snapshot"]["as_of"]
         )

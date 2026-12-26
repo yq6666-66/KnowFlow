@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { path, stamp, useAction, useList, useLoad, write, type Row } from './api'
 import { Alert, Badge, Dialog, Empty, Field, Load, Note, Tabs, Title } from './ui'
+import { GenerationService } from './Generation'
 
 const permissions: Record<string, string> = {
   read: '阅读',
@@ -279,11 +280,13 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
         sub={
           prompts
             ? '每轮保留所用提示词版本，新版本从下一轮生效。'
-            : '仅限本地演练，保存配置不会允许外部调用。'
+            : '外部模型状态由服务端控制，以下本地配置不改变外发权限。'
         }
       />
       <AdminTabs />
+      {!prompts && <GenerationService />}
       <Load state={list} />
+      {!prompts && <h2>本地配置版本</h2>}
       <div className="between">
         {prompts ? (
           <div className="segmented">
@@ -328,7 +331,7 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
               <h2>
                 {row.name} · v{row.version}
               </h2>
-              {row.active && <Badge value="active" />}
+              {row.active && <Badge value="active">{prompts ? '已生效' : '当前本地版本'}</Badge>}
             </div>
             {!row.active && (
               <button onClick={() => setConfirm(row)}>

@@ -206,3 +206,71 @@ def test_custom_library_and_conflict(api):
     assert "行政中心" in answer["claims"][0]["text"]
     conflict = ask(api, "出差提前多久申请？")
     assert conflict["state"] == "sources_only" and "冲突" in conflict["text"]
+
+
+@pytest.mark.parametrize("extra", ["", "公司承诺报销全部费用。"])
+def test_external_chat_publish_replay_and_revoke(api, monkeypatch, extra):
+    import json
+
+    import httpx
+
+    from knowflow import deepseek
+
+    a, sid = api
+    path = f"sessions/{sid}/messages"
+    data = {
+        "question": deepseek.TRAVEL,
+        "generation_model": deepseek.MODELS[0],
+        "request_id": str(uuid4()),
+    }
+    monkeypatch.setenv("KF_DEEPSEEK_ENABLED", "1")
+    monkeypatch.setenv("KF_DEEPSEEK_BUDGET_CNY", "5")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-" + "0" * 32)
+    calls = []
+    answer = (
+        "上海出差，本人B级住宿上限为600元/人/晚，须至少提前2个工作日提交差旅申请。"
+        + extra
+    )
+
+    def fake(body, key):
+        payload = json.loads(body["messages"][-1]["content"])
+        calls.append(payload)
+        content = json.dumps(
+            {
+                "generated_text": answer,
+                "citation_ids": [r["id"] for r in payload["evidence"]],
+            }
+        )
+        return httpx.Response(
+            200,
+            json={
+                "model": body["model"],
+                "usage": {"prompt_tokens": 200, "completion_tokens": 50},
+                "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+            },
+        )
+
+    monkeypatch.setattr(deepseek, "_post", fake)
+    assert (
+        a.post(path, json=dict(data, question=deepseek.TRAVEL + "其他内容")).status_code
+        == 422
+    )
+    assert not calls
+    created = a.post(path, json=data)
+    assert created.status_code == 202, created.text
+    dispatcher.dispatch(dispatcher.take())
+    assert a.post(path, json=data).json() == created.json()
+    result = a.get("turns/" + created.json()["turn_id"]).json()
+    assert len(calls) == 1 and result["usage"]["tokens"] == 250
+    if extra:
+        assert result["state"] == "sources_only" and "generated_text" not in result
+        assert extra not in a.get(path).text
+        return
+    assert result["generated_text"] == answer and result["draft"]
+    with db() as c:
+        c.execute(
+            "DELETE FROM access_rules WHERE kb_id='travel' AND subject_id='employee'"
+        )
+        c.execute("UPDATE policy_state SET version=version+1")
+    assert answer not in a.get(path).text
+    assert "generated_text" not in a.get("turns/" + result["turn_id"]).json()

@@ -1406,6 +1406,49 @@ dialog.drawer {
   gap: 4px;
   max-width: 60%;
 }
+.generationSelect.external,
+.generationSelect.external select {
+  color: var(--blue);
+  font-weight: 600;
+}
+.generationSelect select:disabled {
+  opacity: 1;
+  color: var(--dim);
+  cursor: not-allowed;
+}
+.externalNotice,
+.modelReview {
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 16px;
+  color: var(--ink);
+}
+.externalNotice {
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.generatedOverview {
+  padding: 10px 14px;
+  border-left: 3px solid var(--blue);
+  background: var(--soft);
+}
+.consent {
+  font-size: 14px;
+  cursor: pointer;
+}
+.consent input {
+  margin: 0;
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+  flex: none;
+}
+.caseCount {
+  max-width: 108px;
+}
 .scope select,
 .composer input {
   border-color: transparent;

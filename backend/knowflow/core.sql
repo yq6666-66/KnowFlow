@@ -38,3 +38,29 @@ CREATE INDEX IF NOT EXISTS claim_source_chunk ON claim_sources(chunk_id);
 CREATE INDEX IF NOT EXISTS tasks_lease ON agent_tasks(status,lease_until);
 CREATE INDEX IF NOT EXISTS span_order ON spans(trace_id,created_at);
 ALTER TABLE tool_receipts ADD COLUMN IF NOT EXISTS result_digest text;
+-- All amounts are integer micro-yuan at the peak, uncached tariff.
+CREATE TABLE IF NOT EXISTS deepseek_attempts(
+    attempt_id text PRIMARY KEY,
+    actor_id text NOT NULL REFERENCES users,
+    purpose text NOT NULL CHECK (purpose IN ('chat','evaluation')),
+    request_id text NOT NULL,
+    task_id text REFERENCES agent_tasks,
+    scope_revision bigint NOT NULL,
+    model text NOT NULL,
+    prompt_version text NOT NULL,
+    payload_digest text NOT NULL,
+    status text NOT NULL,
+    duration_ms int,
+    prompt_tokens int,
+    completion_tokens int,
+    estimated_micro bigint CHECK (estimated_micro>=0),
+    reserved_micro bigint NOT NULL CHECK (reserved_micro>=0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(actor_id,purpose,request_id)
+);
+CREATE INDEX IF NOT EXISTS deepseek_by_task ON deepseek_attempts(task_id);
+CREATE TABLE IF NOT EXISTS generated_summaries(
+    publication_id text PRIMARY KEY REFERENCES publications,
+    attempt_id text NOT NULL UNIQUE REFERENCES deepseek_attempts,
+    summary text NOT NULL
+);

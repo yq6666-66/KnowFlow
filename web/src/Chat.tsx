@@ -8,6 +8,7 @@ import {
   Check,
   ChevronRight,
   Clipboard,
+  Cloud,
   Database,
   FilePenLine,
   FileStack,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import { path, useAction, useList, useLoad, useUser, write, type Row } from './api'
 import { Alert, Badge, Dialog, Field, Load, Note, Title } from './ui'
+import { cny, modelName, useGeneration } from './Generation'
 
 const prompts = [
   {
@@ -49,6 +51,7 @@ const stage: Record<string, string> = {
   retrieval: '检索知识',
   business: '核对业务',
   review: '审核结论',
+  generation: '生成概述',
 }
 function shortTitle(question: string) {
   const preset = prompts.find((p) => p.text === question)
@@ -303,12 +306,7 @@ function FeedbackButtons({ id, text }: { id: string; text: string }) {
       {dialog && (
         <Dialog title="提交纠错" close={() => setDialog(false)}>
           <Field name="请指出错误和正确依据">
-            <textarea
-              rows={4}
-              maxLength={500}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
+            <textarea rows={4} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
           </Field>
           <Alert error={action.error} />
           <button
@@ -372,6 +370,10 @@ function Answer({ message, reload, latest }: { message: Row; reload: () => void;
   const sources: Row[] = visible ? turn.citations || [] : []
   const details = claims.map((c) => c.text).join('\n')
   const text = turn.text || message.text || ''
+  const generated =
+    visible && turn.mode === 'deepseek' && turn.state !== 'sources_only' && claims.length
+      ? turn.generated_text
+      : null
   return (
     <article className="answer">
       <div className="row">
@@ -380,6 +382,12 @@ function Answer({ message, reload, latest }: { message: Row; reload: () => void;
         <Badge value={turn.state === 'partial' || turn.state === 'sources_only' ? 'pending' : turn.state}>
           {states[turn.state]}
         </Badge>
+        {visible && turn.mode === 'local_demo' && <small>本地演练</small>}
+        {generated && (
+          <small>
+            {modelName(turn.model)} · {turn.usage?.tokens ?? '—'} Token · 估算上界 {cny(turn.usage?.cost)}
+          </small>
+        )}
         {turn.trace_id && user.permissions.includes('trace') && (
           <Link
             className="traceLink"
@@ -399,7 +407,11 @@ function Answer({ message, reload, latest }: { message: Row; reload: () => void;
         <Note warn>当前无权查看本轮内容。</Note>
       ) : (
         <>
-          {text && text !== details && <p className="pre">{text}</p>}
+          {generated && <p className="pre generatedOverview">{generated}</p>}
+          {visible && turn.mode === 'deepseek' && !generated && (
+            <small>本轮无可展示的 DeepSeek 概述，请以当前可见来源为准。</small>
+          )}
+          {text && text !== details && text !== turn.generated_text && <p className="pre">{text}</p>}
           {claims.length > 0 && (
             <div className="claims">
               {claims.map((c) => (
@@ -468,7 +480,7 @@ function Answer({ message, reload, latest }: { message: Row; reload: () => void;
                 user.permissions.includes('feedback') && (
                   <FeedbackButtons
                     id={message.message_id}
-                    text={[text, details].filter(Boolean).join('\n')}
+                    text={[...new Set([generated, text, details].filter(Boolean))].join('\n')}
                   />
                 )}
             </div>
@@ -523,6 +535,8 @@ export default function Chat() {
   const sessions = useList(id ? '/sessions' : null)
   const messages = useList(id ? '/sessions/' + path(id) + '/messages' : null)
   const bases = useList('/knowledge-bases')
+  const generation = useGeneration()
+  const [model, setModel] = useState('')
   const [kb, choose] = useState('')
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
@@ -535,12 +549,28 @@ export default function Chat() {
   const latest = items.at(-1)
   const pending = turnId || (latest && running(latest.state) ? latest.turn_id : '')
   const current = sessions.data?.items.find((s) => s.session_id === id)
+  const examples = user.role === 'restricted' ? prompts.slice(2) : prompts
+  const preset = examples.some((p) => p.text === text)
+  const eligible = preset && !kb && !date
+  const canSelect = eligible && generation.available && !pending && !action.busy
+  function changeText(value: string) {
+    setText(value)
+    setModel('')
+  }
+  const selectionHint = !generation.available
+    ? generation.reason
+    : !preset
+      ? '仅预设示例可选 DeepSeek'
+      : !eligible
+        ? '请清空出发日期，使用默认知识范围后再选择 DeepSeek'
+        : '可选择 DeepSeek 生成本轮概述'
   useEffect(() => {
     if (items.length) end.current?.scrollIntoView({ block: 'nearest' })
   }, [items.length, pending])
   function send() {
     const question = text.trim()
     if (!question || action.busy || pending) return
+    if (model && !(canSelect && generation.models.includes(model))) return
     action.run(
       async () => {
         const sid = id || (await write('/sessions', { title: shortTitle(question) })).session_id
@@ -548,10 +578,12 @@ export default function Chat() {
           question,
           knowledge_base_ids: kb ? [kb] : undefined,
           trip_fields: date ? { departure_date: date } : undefined,
+          generation_model: model || undefined,
         })
         return { sid, turn }
       },
       ({ sid, turn }) => {
+        setModel('')
         refreshed()
         if (!id) navigate('/chat/' + path(sid))
         else {
@@ -560,10 +592,13 @@ export default function Chat() {
           messages.reload()
         }
       },
+      () => {
+        setModel('')
+        generation.reload()
+      },
     )
   }
   const empty = !items.length && !messages.loading && !messages.error
-  const examples = user.role === 'restricted' ? prompts.slice(2) : prompts
   const suggestions = [
     ...(user.role === 'restricted' ? [] : [['只问申请时限', '出差需要提前多少个工作日提交申请？']]),
     ...(user.permissions.includes('report')
@@ -576,7 +611,7 @@ export default function Chat() {
       <Title
         section={1}
         title={current?.title ? shortTitle(current.title) : '问答工作台'}
-        sub="本地演练 · 未调用生成模型"
+        sub={model ? '本轮将使用 ' + modelName(model) : generation.available ? '默认本地演练 · ' + selectionHint : selectionHint}
       >
         {id && (
           <Link className="button" to="/chat">
@@ -601,7 +636,7 @@ export default function Chat() {
                 <button
                   key={p.name}
                   onClick={() => {
-                    setText(p.text)
+                    changeText(p.text)
                     input.current?.focus()
                   }}
                 >
@@ -637,6 +672,7 @@ export default function Chat() {
               done={() => {
                 waitFor('')
                 messages.reload()
+                generation.reload()
                 refreshed()
               }}
             />
@@ -653,7 +689,7 @@ export default function Chat() {
               <button
                 key={name}
                 onClick={() => {
-                  setText(sample)
+                  changeText(sample)
                   input.current?.focus()
                 }}
               >
@@ -676,12 +712,19 @@ export default function Chat() {
                 send()
               }
             }}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => changeText(e.target.value)}
           />
           <div className="actions">
             <label className="scope">
               <Library />
-              <select aria-label="知识范围" value={kb} onChange={(e) => choose(e.target.value)}>
+              <select
+                aria-label="知识范围"
+                value={kb}
+                onChange={(e) => {
+                  choose(e.target.value)
+                  setModel('')
+                }}
+              >
                 <option value="">全部可用知识库</option>
                 {bases.data?.items.map((b) => (
                   <option key={b.kb_id} value={b.kb_id}>
@@ -696,7 +739,10 @@ export default function Chat() {
                   aria-label="出发日期"
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value)
+                    setModel('')
+                  }}
                 />
               ) : (
                 <button className="ghost" onClick={() => setShowDate(true)}>
@@ -704,15 +750,40 @@ export default function Chat() {
                   出发日期
                 </button>
               ))}
+            <label
+              className={'scope generationSelect' + (model ? ' external' : '')}
+              title={model ? '本轮发给 ' + modelName(model) : selectionHint}
+            >
+              <Cloud />
+              <select
+                aria-label="本轮生成方式"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                disabled={!canSelect}
+              >
+                <option value="">本地演练</option>
+                {generation.models.map((key) => (
+                  <option key={key} value={key}>
+                    {modelName(key)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               className="primary send"
-              aria-label="发送"
+              aria-label={model ? '发送至 ' + modelName(model) : '发送'}
               onClick={send}
               disabled={!text.trim() || action.busy || !!pending || messages.loading || !!messages.error}
             >
               <ArrowUp />
             </button>
           </div>
+          {model && (
+            <div className="externalNotice" role="status">
+              仅本轮向 DeepSeek 发送合成问题、必要证据与脱敏工具结果。按量计费，预算余{' '}
+              {cny(generation.data?.remaining_cny)}。
+            </div>
+          )}
         </div>
         <small>仅使用合成资料，重要信息请核对原文。Enter 发送，Shift + Enter 换行。</small>
       </div>

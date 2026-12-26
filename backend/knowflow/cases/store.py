@@ -146,7 +146,10 @@ def lookup_request(conn, user_id, operation, request_id):
 
 def begin(conn, actor, operation, target, body):
     key = (actor, operation, body.request_id)
-    fingerprint = digest([target, body.model_dump()])
+    # Default values of new model-only options must not invalidate old run IDs.
+    fingerprint = digest(
+        [target, body.model_dump(exclude_defaults=operation == "evaluation_run")]
+    )
     created = conn.execute(
         """
         INSERT INTO evaluation_operations(actor_id,operation,request_id,target,args_digest)

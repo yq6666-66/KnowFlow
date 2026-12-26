@@ -7,7 +7,7 @@ from datetime import date
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import agents, generation
+from . import agents, deepseek, generation
 from .db import account, audit, db, digest, scope_revision, uid
 from .retrieval import fetch_chunk
 
@@ -123,7 +123,7 @@ def receipt(c, actor, tid, ref):
         return r
 
 
-def publish(t, p, candidates, pending, task, start):
+def publish(t, p, candidates, pending, task, start, external=None):
     tid, actor, rev = t["turn_id"], t["owner_id"], t["revision"]
     with db() as c:
         c.execute(
@@ -183,7 +183,10 @@ def publish(t, p, candidates, pending, task, start):
             else:
                 rejected = True
                 pending.append("部分证据无法复核。")
-        if rejected and rev == 1:
+        if rejected and external:
+            passed.clear()
+            pending = ["审核未通过，仅展示获准来源。"]
+        if rejected and rev == 1 and not external:
             c.execute("UPDATE reviews SET status='returned' WHERE review_id=%s", (rid,))
             complete(
                 c, t, task, "review", start, "初审核对未通过，退回一次", "returned"
@@ -212,6 +215,11 @@ def publish(t, p, candidates, pending, task, start):
             )
             for cid, _ in passed.values():
                 c.execute("INSERT INTO publication_claims VALUES(%s,%s)", (pid, cid))
+            if external:
+                c.execute(
+                    "INSERT INTO generated_summaries VALUES(%s,%s,%s)",
+                    (pid, external["attempt_id"], external["generated_text"]),
+                )
             if p["draft"] and passed.keys() & {"notice", "limit"}:
                 did = uid()
                 c.execute(
@@ -247,6 +255,61 @@ def publish(t, p, candidates, pending, task, start):
         guard(c, t)
         audit(c, actor, "publication", tid, state)
         terminal(c, tid, state)
+
+
+def external_candidate(t, task, candidates):
+    """Bind each approved document and receipt to this question, without session context."""
+    question = t["params"]["plan"]["question"]
+    by_key = {x["key"]: x for x in candidates}
+    evidence = []
+    with db() as c:
+        guard(c, t)
+        for key, _, text in deepseek.CHAT[question]:
+            candidate = by_key.get(key)
+            if not candidate or not candidate["chunk"]:
+                return {"status": "missing_evidence"}
+            evidence.append(
+                {
+                    "id": f"E{len(evidence) + 1}",
+                    "chunk_id": candidate["chunk"],
+                    "text": text,
+                }
+            )
+        if question in deepseek.TOOLS:
+            key, _, text = deepseek.TOOLS[question]
+            item = by_key.get(key)
+            if not item or not item["tool"]:
+                return {"status": "missing_receipt"}
+            proof = item["proof"]
+            if question == deepseek.TRAVEL and proof.get("grade") != "B":
+                return {"status": "grade_changed"}
+            if question == deepseek.LEAVE and (
+                proof.get("balance") != 3 or proof.get("unit") != "天"
+            ):
+                return {"status": "balance_changed"}
+            evidence.append(
+                {
+                    "id": f"E{len(evidence) + 1}",
+                    "tool_call_id": item["tool"],
+                    "proof_digest": digest(proof),
+                    "text": text,
+                }
+            )
+    answer = deepseek.generate(
+        actor=t["owner_id"],
+        model=t["params"]["generation_model"],
+        purpose="chat",
+        request_id=t["turn_id"],
+        question=question,
+        evidence=evidence,
+        scope_revision=t["scope_revision"],
+        task_id=task,
+    )
+    if answer["status"] == "ok" and (
+        reason := deepseek.rejection_reason(question, answer, evidence)
+    ):
+        return {"status": reason}
+    return answer
 
 
 def dispatch(t):
@@ -303,6 +366,27 @@ def dispatch(t):
             )
 
     candidates, pending = generation.generate(t["params"], hits, tools, record)
+    external = None
+    if model := t["params"].get("generation_model"):
+        started = time.monotonic()
+        external = (
+            external_candidate(t, task, candidates)
+            if not pending
+            else {"status": "missing_evidence"}
+        )
+        with db() as c:
+            guard(c, t)
+            span(
+                c,
+                t,
+                "generation",
+                external["status"],
+                started,
+                "DeepSeek · " + model + " · " + external["status"],
+            )
+        if external["status"] != "ok":
+            candidates = []
+            pending = ["外部生成未通过核验或服务不可用，仅展示当前获准来源。"]
     task = start_task(t, "review")
     drill = t["params"].get("drill")
     if drill == "review_timeout":
@@ -318,7 +402,7 @@ def dispatch(t):
                     ),
                     candidate["chunk"],
                 )
-    if publish(t, p, candidates, pending, task, time.monotonic()) == "retry":
+    if publish(t, p, candidates, pending, task, time.monotonic(), external) == "retry":
         dispatch({**t, "revision": 2})
 
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { ongoing, path, percent, stamp, useAction, useList, useLoad, write, type Row } from './api'
 import { Alert, Badge, Dialog, Empty, Field, Load, Metrics, Note, Pager, Tabs, Title } from './ui'
+import { cny, modelName, useGeneration } from './Generation'
 
 const experiments: Record<string, string> = {
   retrieval: '检索策略',
@@ -30,8 +31,10 @@ const variants: Record<string, string> = {
   one_agent: '单 Agent',
   three_agents: '三 Agent',
   primary_model: '主模型',
-  secondary_model: '备用模型',
+  secondary_model: '对照模型',
 }
+const variantLabel = (run: Row) =>
+  run.summary?.model ? modelName(run.summary.model) : variants[run.variant] || run.variant
 const metrics: Record<string, string> = {
   recall_at_5: 'Recall@5',
   answer_accuracy: '回答正确率',
@@ -67,6 +70,7 @@ function EvaluationTabs() {
   )
 }
 function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) {
+  const hasModels = items.some((row) => row.experiment === 'models')
   return (
     <div className="tableWrap">
       <table>
@@ -75,7 +79,7 @@ function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) 
             <th>实验与方案</th>
             <th>状态</th>
             <th>完成</th>
-            <th>Recall@5</th>
+            <th>{hasModels ? '质量指标' : 'Recall@5'}</th>
             <th>P95 耗时</th>
             <th>操作</th>
           </tr>
@@ -85,7 +89,7 @@ function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) 
             <tr key={row.run_id}>
               <td>
                 <strong>
-                  {experiments[row.experiment] || row.experiment} · {variants[row.variant] || row.variant}
+                  {experiments[row.experiment] || row.experiment} · {variantLabel(row)}
                 </strong>
                 <small>
                   {row.dataset_name} · {stamp(row.created_at)}
@@ -94,11 +98,27 @@ function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) 
               <td>
                 <Badge value={row.status} />
                 {row.reason && <small>{row.reason}</small>}
+                {row.experiment === 'models' && row.summary?.planned != null && (
+                  <small>
+                    {row.summary?.token_usage ?? '—'} Token · 估算上界 {cny(row.summary?.cost)}
+                  </small>
+                )}
               </td>
               <td data-label="完成">
-                {row.completed} / {row.case_count}
+                {row.experiment === 'models' && row.summary?.planned != null
+                  ? (row.summary.generated ?? '—') + ' / ' + row.summary.planned + ' 题生成'
+                  : row.completed + ' / ' + row.case_count}
               </td>
-              <td data-label="Recall@5">{percent(row.summary?.metrics?.recall_at_5?.value)}</td>
+              {row.experiment === 'models' ? (
+                <td data-label="质量指标">
+                  事实词 {row.summary?.fact_matches ?? '—'} / {row.summary?.answer_observed ?? '—'}
+                  <small>引用组 {row.summary?.citation_matches ?? '—'} / {row.summary?.planned ?? '—'}</small>
+                </td>
+              ) : (
+                <td data-label="Recall@5">
+                  {hasModels && 'Recall@5 '}{percent(row.summary?.metrics?.recall_at_5?.value)}
+                </td>
+              )}
               <td data-label="P95">{duration(row.summary?.p95_ms)}</td>
               <td>
                 <div className="actions">
@@ -122,38 +142,71 @@ function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) 
   )
 }
 function Paired({ comparison }: { comparison: Row }) {
-  const { matched, expected, delta, improved, regressed, unchanged, mean_rerank_ms } = comparison.paired
+  const { matched, expected, delta, improved, regressed, unchanged, mean_rerank_ms, reason } =
+    comparison.paired
+  const models = comparison.experiment === 'models'
   return (
     <>
-      <h3>{comparison.experiment === 'rerank' ? '重排相对混合检索' : '混合检索相对向量检索'} · Recall@5</h3>
+      <h3>
+        {models
+          ? 'V4 Pro 相对 Flash · 事实词完全匹配率'
+          : (comparison.experiment === 'rerank' ? '重排相对混合检索' : '混合检索相对向量检索') +
+            ' · Recall@5'}
+      </h3>
       <Metrics
         items={[
-          ['配对样例', matched + ' / ' + expected],
+          [models ? '证据相同的配对题' : '配对样例', matched + ' / ' + expected],
           ['平均变化', delta == null ? '—' : (delta * 100).toFixed(1) + ' 个百分点'],
           ['改善 / 不变 / 下降', improved + ' / ' + unchanged + ' / ' + regressed],
-          ['平均重排耗时', duration(mean_rerank_ms)],
+          models
+            ? ['可比较事实词的题数', comparison.paired.answer_pairs ?? '—']
+            : ['平均重排耗时', duration(mean_rerank_ms)],
         ]}
       />
+      {models && <small>仅对两侧都有结果的可答题计算差值。事实词匹配仅作诊断，正式结论需要独立复核。</small>}
+      {reason && reason !== comparison.reason && <Note warn>{reason}</Note>}
     </>
   )
 }
 export function Compare() {
   const datasets = useList('/datasets')
+  const generation = useGeneration()
   const runs = useList('/evaluations/runs', (list) => list.items.some(ongoing))
   const [params, setParams] = useSearchParams()
   const comparisonId = params.get('id')
-  const comparison = useLoad(
-    comparisonId ? '/evaluations/comparisons/' + path(comparisonId) : null,
-    (data) => data.runs.some(ongoing),
+  const comparison = useLoad(comparisonId ? '/evaluations/comparisons/' + path(comparisonId) : null, (data) =>
+    data.runs.some(ongoing),
   )
   const [experiment, choose] = useState('retrieval')
+  const [caseCount, setCaseCount] = useState('3')
+  const [consent, setConsent] = useState(false)
+  const external = experiment === 'models'
+  const modelReady = generation.available && generation.models.length === 2
+  const validCount = Number.isInteger(Number(caseCount)) && Number(caseCount) >= 1 && Number(caseCount) <= 26
+  const eligible = (datasets.data?.items || []).filter((d) =>
+    external ? d.dataset_revision === 'kf-core-v1' : !!d.dataset_revision,
+  )
   const [page, setPage] = useState(0)
   const action = useAction()
+  const busy = comparison.data?.runs?.some(ongoing)
+  useEffect(() => {
+    if (comparison.data?.experiment === 'models' && !busy) {
+      generation.reload()
+      runs.reload()
+    }
+  }, [comparisonId, busy, comparison.data?.experiment])
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const revision = new FormData(e.currentTarget).get('dataset_revision')
+    if (external && (!consent || !modelReady || !validCount || revision !== 'kf-core-v1')) return
+    setConsent(false)
     action.run(
-      () => write('/evaluations/runs', { dataset_revision: revision, experiment }),
+      () =>
+        write('/evaluations/runs', {
+          dataset_revision: revision,
+          experiment,
+          ...(external ? { model_case_limit: Number(caseCount), confirm_external: true } : {}),
+        }),
       (value) => {
         runs.reload()
         setPage(0)
@@ -170,34 +223,92 @@ export function Compare() {
         <Load state={datasets} />
         <div className="actions alignEnd">
           <Field name="题集快照">
-            <select name="dataset_revision" required>
-              {datasets.data?.items
-                .filter((row) => row.dataset_revision)
-                .map((row) => (
-                  <option value={row.dataset_revision} key={row.dataset_id}>
-                    {row.name} · v{row.revision_count} · {row.case_count} 题
-                  </option>
-                ))}
+            <select name="dataset_revision" required onChange={() => setConsent(false)}>
+              {eligible.map((row) => (
+                <option value={row.dataset_revision} key={row.dataset_id}>
+                  {row.name} · v{row.revision_count} · {row.case_count} 题
+                </option>
+              ))}
             </select>
           </Field>
           <Field name="对照变量">
-            <select value={experiment} onChange={(e) => choose(e.target.value)}>
+            <select
+              value={experiment}
+              onChange={(e) => {
+                choose(e.target.value)
+                setConsent(false)
+                if (e.target.value === 'models') generation.reload()
+              }}
+            >
               {choices(experiments)}
             </select>
           </Field>
-          <button
-            className="primary"
-            disabled={action.busy || !datasets.data?.items.some((x) => x.dataset_revision)}
-          >
-            <Play />
-            启动实验
-          </button>
+          {external && (
+            <Field name="对照题数">
+              <input
+                type="number"
+                className="caseCount"
+                required
+                min={1}
+                max={26}
+                step={1}
+                value={caseCount}
+                onChange={(e) => {
+                  setCaseCount(e.target.value)
+                  setConsent(false)
+                }}
+              />
+            </Field>
+          )}
+          {!external && (
+            <button className="primary" disabled={action.busy || !eligible?.length}>
+              <Play />
+              启动实验
+            </button>
+          )}
         </div>
-        <small>
-          {['agents', 'models'].includes(experiment)
-            ? '未接入外部模型，该实验将记录为未验证。'
-            : '本地检索实验只统计实际运行的指标。缺少验证结果的指标显示为 —。'}
-        </small>
+        {external ? (
+          <div className="modelReview stack">
+            <div className="between">
+              <h3>DeepSeek Flash 与 V4 Pro 对照</h3>
+              <span>剩余预算 {cny(generation.data?.remaining_cny)}</span>
+            </div>
+            <p>
+              仅使用合成题集中的 26 道非工具文档题，按固定顺序抽取。两侧使用相同问题和证据。
+              {validCount && <>本次最多调用 {2 * Number(caseCount)} 次，按用量计费。</>}
+            </p>
+            {!modelReady ? (
+              <Note warn>{generation.available ? '需同时启用两种模型。' : generation.reason}</Note>
+            ) : !eligible?.length && !datasets.loading ? (
+              <Note warn>缺少获准的合成题集 kf-core-v1。</Note>
+            ) : !validCount ? (
+              <Note warn>请输入 1 至 26 的整数。</Note>
+            ) : null}
+            <div className="between">
+              <label className="row consent">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  disabled={!modelReady || !eligible?.length || !validCount || action.busy}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                允许本次向 DeepSeek 发送选中的合成问题和必要证据
+              </label>
+              <button
+                className="primary"
+                disabled={!consent || !modelReady || !eligible?.length || !validCount || action.busy}
+              >
+                <Play /> 启动模型对照
+              </button>
+            </div>
+          </div>
+        ) : (
+          <small>
+            {experiment === 'agents'
+              ? '多 Agent 对照尚未验证，本次只登记运行。'
+              : '本地检索实验只统计实际运行的指标。缺少验证结果的指标显示为 —。'}
+          </small>
+        )}
         <Alert error={action.error} />
       </form>
       <Load state={comparison} />
@@ -431,25 +542,36 @@ export function Results() {
       <Load state={result} />
       {run && (
         <>
-          <Title
-            section={3}
-            title="运行结果"
-            sub={run.dataset_name + ' · ' + (variants[run.variant] || run.variant)}
-          >
+          <Title section={3} title="运行结果" sub={run.dataset_name + ' · ' + variantLabel(run)}>
             <Badge value={run.status} />
           </Title>
           {run.reason && <Note warn>{run.reason}</Note>}
           <Metrics
-            items={[
-              ['已完成', run.completed + ' / ' + run.case_count],
-              ['Recall@5', percent(summary?.metrics?.recall_at_5?.value)],
-              ['MRR@5', summary?.mrr_at_5?.toFixed(3)],
-              ['P95 耗时', duration(summary?.p95_ms)],
-            ]}
+            items={
+              run.experiment === 'models' && summary?.planned != null
+                ? [
+                    ['生成成功 / 计划题数', (summary.generated ?? '—') + ' / ' + summary.planned],
+                    [
+                      '事实词匹配 / 可答已测',
+                      (summary.fact_matches ?? '—') + ' / ' + (summary.answer_observed ?? '—'),
+                    ],
+                    ['引用完整题数', summary.citation_matches],
+                    ['生成 P95 耗时', duration(summary.p95_ms)],
+                  ]
+                : [
+                    ['已完成', run.completed + ' / ' + run.case_count],
+                    ['Recall@5', percent(summary?.metrics?.recall_at_5?.value)],
+                    ['MRR@5', summary?.mrr_at_5?.toFixed(3)],
+                    ['P95 耗时', duration(summary?.p95_ms)],
+                  ]
+            }
           />
           <div className="grid2">
             <section className="panel stack">
               <h2>质量指标</h2>
+              {run.experiment === 'models' && (
+                <small>自动匹配用于诊断。未选择、生成失败或缺少人工复核的指标保留未验证状态。</small>
+              )}
               {Object.entries(metrics).map(([key, name]) => {
                 const m = summary?.metrics?.[key]
                 const count = ['leakage', 'unreviewed_publication'].includes(key)
@@ -486,9 +608,9 @@ export function Results() {
                   ['实验', experiments[run.experiment] || run.experiment],
                   ['向量表示', run.config_snapshot?.embedding_profile],
                   ['重排序', run.config_snapshot?.reranker_profile],
-                  ['生成模型', run.model],
-                  ['Token', run.tokens],
-                  ['费用', run.cost],
+                  ['生成模型', modelName(summary?.model || run.model)],
+                  ['Token', summary?.token_usage ?? run.tokens],
+                  ['费用估算上界', cny(summary?.cost ?? run.cost)],
                 ].map(([title, value]) => (
                   <div key={title}>
                     <dt>{title}</dt>
@@ -497,12 +619,12 @@ export function Results() {
                 ))}
               </dl>
               <small>— 表示无计量或缺少可比数据，不按零计。指标线标记目标值。</small>
-              {summary && (
+              {summary?.retrieval_measured != null && (
                 <>
                   <h3>证据覆盖</h3>
                   <p>
                     已测 {summary.retrieval_measured} 题，前五集齐全部证据组的有 {summary.complete_groups}{' '}
-                    题。耗时统计覆盖 {summary.timed} 题。
+                    题。{run.experiment === 'models' ? '生成' : '检索'}耗时统计覆盖 {summary.timed} 题。
                   </p>
                 </>
               )}
@@ -620,11 +742,41 @@ export function Review() {
           <section className="panel stack">
             <h2>{row.question}</h2>
             {row.reason && <small>{row.reason}</small>}
+            {row.selected === false && <small>本题未纳入本次模型对照。</small>}
             <h3>标准证据</h3>
             {row.expected_evidence?.map((v: string, i: number) => (
               <blockquote key={i}>{v}</blockquote>
             ))}
           </section>
+          {row.generation && (
+            <section className="panel stack">
+              <div className="between">
+                <h2>{modelName(row.generation.model)} · 生成记录</h2>
+                <Badge value={row.generation.status} />
+              </div>
+              {row.generation.generated_text && <p className="pre">{row.generation.generated_text}</p>}
+              <div className="actions">
+                <Badge value={row.fact_match == null ? 'unverified' : row.fact_match ? 'passed' : 'failed'}>
+                  事实词{row.fact_match == null ? '未验证' : row.fact_match ? '匹配' : '不匹配'}
+                </Badge>
+                <Badge
+                  value={row.citation_match == null ? 'unverified' : row.citation_match ? 'passed' : 'failed'}
+                >
+                  引用{row.citation_match == null ? '未验证' : row.citation_match ? '完整' : '待核对'}
+                </Badge>
+                <small>引用编号 {row.generation.citation_ids?.join('、') || '—'}</small>
+              </div>
+              <Metrics
+                items={[
+                  ['输入 Token', row.generation.prompt_tokens],
+                  ['输出 Token', row.generation.completion_tokens],
+                  ['费用估算上界', cny(row.generation.cost_cny)],
+                  ['生成耗时', duration(row.generation.duration_ms)],
+                ]}
+              />
+              {row.evidence_digest && <small>证据摘要值 {row.evidence_digest}</small>}
+            </section>
+          )}
           <div className="grid2 alignStart">
             <section className="panel stack">
               <h2>实际召回 · 前五</h2>
@@ -632,7 +784,7 @@ export function Review() {
               {row.hits?.slice(0, 5).map((hit: Row, i: number) => (
                 <article key={hit.chunk_id || i}>
                   <strong>
-                    {i + 1}. {hit.title || hit.locator || '证据不可见'}
+                    {hit.evidence_id || i + 1}. {hit.title || hit.locator || '证据不可见'}
                   </strong>
                   {hit.title && <small>{hit.locator}</small>}
                   <blockquote>{hit.text}</blockquote>
@@ -688,6 +840,7 @@ const traceStages: Record<string, string> = {
   review: '结果审核 Agent',
   dispatch: '统一调度',
   publish: '结果发布',
+  generation: '模型调用',
 }
 const laneIcons: Record<string, typeof Search> = {
   retrieval: Search,
@@ -836,7 +989,7 @@ export function Trace() {
       <Load state={result} />
       {trace && (
         <>
-          <Title section={1} title="请求追踪" sub={'本地演练 · ' + trace.trace_id}>
+          <Title section={1} title="请求追踪" sub={trace.trace_id}>
             <Badge value={trace.status} />
           </Title>
           <Metrics
@@ -844,10 +997,33 @@ export function Trace() {
               ['总耗时', duration(trace.duration_ms)],
               ['处理阶段', trace.spans.length],
               ['Token', trace.usage?.tokens],
-              ['费用', trace.usage?.cost],
+              ['费用估算上界', cny(trace.usage?.cost)],
             ]}
           />
           <TraceGraph spans={trace.spans} />
+          {!!trace.usage?.attempts?.length && (
+            <section className="panel stack">
+              <h2>模型调用明细</h2>
+              {trace.usage.attempts.map((a: Row, i: number) => (
+                <div key={i} className="between listRow">
+                  <div>
+                    <strong>
+                      第 {i + 1} 次 · {modelName(a.model)}
+                    </strong>
+                    <small>
+                      输入 {a.prompt_tokens ?? '—'} Token · 输出 {a.completion_tokens ?? '—'} Token
+                    </small>
+                  </div>
+                  <div className="actions">
+                    <span>估算上界 {cny(a.cost_cny)}</span>
+                    <small>{duration(a.duration_ms)}</small>
+                    <Badge value={a.status} />
+                  </div>
+                </div>
+              ))}
+              <small>— 表示用量或费用尚未核实。未决请求保留预算占用，实际费用以服务商账单为准。</small>
+            </section>
+          )}
         </>
       )}
     </div>

@@ -57,6 +57,26 @@ const labels: Record<string, string> = {
   restricted: '受限',
   error: '异常',
   pending_review: '待审核',
+  ok: '成功',
+  timeout: '超时待核',
+  rate_limited: '限流',
+  unknown: '待核实',
+  reserved: '已预留',
+  invalid_response: '响应无效',
+  budget_exceeded: '预算不足',
+  auth_failed: '模型认证失败',
+  insufficient_balance: '服务商余额不足',
+  http_error: '服务商响应异常',
+  model_mismatch: '返回模型不符',
+  usage_unknown: '用量待核实',
+  truncated: '回答被截断',
+  invalid_output: '输出校验失败',
+  denied: '调用被拒绝',
+  too_large: '输入超限',
+  audit_unavailable: '审计不可用',
+  duplicate: '重复请求',
+  transport_error: '连接异常',
+  access_changed: '访问范围已变化',
 }
 export const label = (value: string) => labels[value] || value || '—'
 export function Badge({ value, children }: { value: string; children?: ReactNode }) {
@@ -70,10 +90,29 @@ export function Badge({ value, children }: { value: string; children?: ReactNode
     'enabled',
     'adopted',
     'succeeded',
+    'ok',
     'ready',
   ].includes(value)
     ? 'good'
-    : ['rejected', 'error', 'failed', 'blocked', 'conflict'].includes(value)
+    : [
+          'rejected',
+          'error',
+          'failed',
+          'blocked',
+          'conflict',
+          'invalid_response',
+          'auth_failed',
+          'insufficient_balance',
+          'http_error',
+          'model_mismatch',
+          'truncated',
+          'invalid_output',
+          'denied',
+          'too_large',
+          'audit_unavailable',
+          'transport_error',
+          'access_changed',
+        ].includes(value)
       ? 'bad'
       : ['queued', 'running', 'processing', 'reviewing'].includes(value)
         ? 'info'
@@ -86,6 +125,12 @@ export function Badge({ value, children }: { value: string; children?: ReactNode
               'refused',
               'insufficient',
               'clarification',
+              'timeout',
+              'unknown',
+              'usage_unknown',
+              'rate_limited',
+              'budget_exceeded',
+              'reserved',
             ].includes(value)
           ? 'warn'
           : 'muted'

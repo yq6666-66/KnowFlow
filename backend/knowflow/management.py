@@ -106,6 +106,13 @@ def health():
     }
 
 
+@router.get("/generation/status")
+def generation_status(user=SIGNED_IN):
+    from .deepseek import status
+
+    return status()
+
+
 @router.get("/auth/accounts")
 def identities():
     return {

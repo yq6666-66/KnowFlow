@@ -1,17 +1,273 @@
 """Opt in with KF_EVAL_TEST_DB=1 on the local PostgreSQL + pgvector dev instance."""
 
+import json
 import os
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg import sql
 
-from knowflow.cases import supplemental_documents
+from knowflow import deepseek
+from knowflow.cases import model_eval, supplemental_documents
+from knowflow.cases.benchmark import benchmark
 from knowflow.db import current_user, db, init_core
 from knowflow.evaluations import init_evaluations, lookup_request, router
 from knowflow.knowledge import init_knowledge, seed_document
+
+
+@pytest.fixture
+def offline_models(monkeypatch):
+    """No test in this module may send a paid request."""
+    calls = []
+
+    def generate(**payload):
+        calls.append(payload)
+        refs = [e["id"] for e in payload["evidence"] if "升舱" in e["text"]]
+        return {
+            "status": "ok",
+            "model": payload["model"],
+            "generated_text": "本人承担差价，按获批原舱位报销。",
+            "citation_ids": refs,
+            "prompt_tokens": 71,
+            "completion_tokens": 12,
+            "cost_cny": 0.003,
+            "duration_ms": 113,
+        }
+
+    monkeypatch.setattr(model_eval, "gateway_status", lambda: {"enabled": True})
+    monkeypatch.setattr(model_eval, "invoke", generate)
+    monkeypatch.setattr(model_eval, "prompt_version", lambda: "test-v1")
+    return calls
+
+
+def _compare(client, **options):
+    request = {
+        "request_id": str(uuid4()),
+        "dataset_revision": "kf-core-v1",
+        "experiment": "models",
+        "model_case_limit": 1,
+        "confirm_external": True,
+        **options,
+    }
+    response = client.post("/evaluations/runs", json=request)
+    assert response.status_code == 202, response.text
+    refs = response.json()
+    return client.get("/evaluations/comparisons/" + refs["comparison_id"]).json()
+
+
+def test_no_paid_generation_for_custom_or_unconfirmed_input(
+    api, offline_models, monkeypatch
+):
+    client, _ = api
+    assert model_eval.MAX_CASES == 26
+    for case in benchmark():
+        assert model_eval.approved_question(case["question"]) == (
+            case["retrieval_eligible"] and case["expected_action"] != "call"
+        )
+    assert not model_eval.approved_evidence("TR10 额外插入的内容")
+    empty = _compare(client, confirm_external=False)
+    assert empty["paired"]["matched"] == 0
+    assert all(
+        r["status"] == "unverified" and r["summary"]["cost"] is None
+        for r in empty["runs"]
+    )
+    custom = client.post("/datasets", json={"name": "自编", "request_id": "new"}).json()
+    rev = client.post(
+        f"/datasets/{custom['dataset_id']}/versions",
+        json={
+            "request_id": "new-version",
+            "cases": [{"question": "如何收货？", "evidence": "必须本人签收"}],
+        },
+    ).json()["dataset_revision"]
+    assert (
+        client.post(
+            "/evaluations/runs",
+            json={
+                "request_id": "forbidden",
+                "experiment": "models",
+                "dataset_revision": rev,
+                "confirm_external": True,
+            },
+        ).status_code
+        == 409
+    )
+    monkeypatch.setattr(model_eval, "gateway_status", lambda: {"enabled": False})
+    disabled = _compare(client)
+    assert disabled["paired"]["delta"] is None
+    monkeypatch.setattr(model_eval, "gateway_status", lambda: {"enabled": True})
+    with db() as conn:
+        conn.execute(
+            "UPDATE chunks SET text=text || '未批准内容' WHERE text LIKE '%升舱%'"
+        )
+    tainted = _compare(client)
+    assert tainted["paired"]["matched"] == 0
+    assert not offline_models
+
+
+def test_model_diagnostics_share_one_snapshot_and_preserve_history(api, offline_models):
+    client, _ = api
+    data = _compare(client, request_id="fixed")
+    assert data["paired"]["matched"] == 1, data
+    assert data["paired"]["delta"] == 0
+    assert len(offline_models) == 2
+    assert offline_models[0]["evidence"] == offline_models[1]["evidence"]
+    assert [i["model"] for i in offline_models] == list(model_eval.MODELS.values())
+    for row, call in zip(data["runs"], offline_models, strict=True):
+        assert call["request_id"] == row["run_id"] + ":TR10"
+        assert call["purpose"] == "evaluation"
+        assert not {"expected_facts", "groups", "answer", "case"} & call.keys()
+        assert row["status"] == "completed"
+        assert row["summary"]["token_usage"] == 83
+        assert row["summary"]["cost"] == 0.003
+        assert row["summary"]["p95_ms"] == 113
+        assert row["summary"]["metrics"]["answer_accuracy"]["value"] is None
+        assert row["summary"]["independent_review"] == "unverified"
+        path = f"/evaluations/runs/{row['run_id']}/cases/"
+        case = client.get(path + "TR10").json()
+        assert case["fact_match"] and case["citation_match"], case
+        assert case["generation"]["generated_text"]
+        assert not client.get(path + "HR01").json()["selected"]
+    assert (
+        _compare(client, request_id="fixed")["comparison_id"] == data["comparison_id"]
+    )
+    assert len(offline_models) == 2
+    with db() as conn:
+        conn.execute("UPDATE documents SET deleted_at=now() WHERE kb_id='eval'")
+        conn.execute("UPDATE policy_state SET version=version+1")
+    hidden = client.get(path + "TR10").json()
+    assert hidden["generation"]["generated_text"] is None
+    assert hidden["status"] == "unverified"
+
+
+def test_wrong_model_no_budget_and_unknown_usage_never_pass(
+    api, offline_models, monkeypatch
+):
+    client, _ = api
+
+    def response(**payload):
+        if payload["model"] == "deepseek-v4-pro":
+            return {"status": "budget_exceeded"}
+        return {
+            "status": "ok",
+            "model": "unplanned",
+            "generated_text": "测试内容",
+            "citation_ids": ["E1"],
+        }
+
+    monkeypatch.setattr(model_eval, "invoke", response)
+    comparison = _compare(client)
+    assert comparison["paired"]["matched"] == 0
+    assert comparison["paired"]["delta"] is None
+    for row in comparison["runs"]:
+        assert row["status"] == "unverified"
+        assert row["summary"]["cost"] is None and row["summary"]["token_usage"] is None
+        detail = client.get(f"/evaluations/runs/{row['run_id']}/cases/TR10").json()
+        assert detail["status"] == "unverified"
+        assert detail["generation"]["generated_text"] is None
+
+
+def test_scope_change_during_request_stops_second_arm(api, offline_models, monkeypatch):
+    client, _ = api
+    original = model_eval.invoke
+
+    def changed(**payload):
+        with db() as conn:
+            conn.execute("UPDATE policy_state SET version=version+1")
+        return original(**payload)
+
+    monkeypatch.setattr(model_eval, "invoke", changed)
+    result = _compare(client)
+    assert len(offline_models) == 1
+    assert all(
+        row["status"] == "failed" and row["completed"] == 0 for row in result["runs"]
+    )
+
+
+def test_three_model_pairs_through_offline_gateway(api, monkeypatch):
+    client, _ = api
+    requests = []
+
+    def fake_post(body, key):
+        requests.append(body)
+        answer = {"generated_text": "合成测试", "citation_ids": ["E1"]}
+        return httpx.Response(
+            200,
+            json={
+                "model": body["model"],
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(answer)},
+                    }
+                ],
+                "usage": {"prompt_tokens": 110, "completion_tokens": 30},
+            },
+        )
+
+    monkeypatch.setattr(deepseek, "_post", fake_post)
+    monkeypatch.setattr(deepseek, "_key", lambda: "test-local-only")
+    monkeypatch.setattr(deepseek, "_limit", lambda: 5_000_000)
+    monkeypatch.setenv("KF_DEMO", "1")
+    monkeypatch.setenv("KF_AUDIT_OFF", "0")
+    monkeypatch.delenv("KF_DRILL", raising=False)
+    with db() as conn:
+        assert conn.execute(
+            """SELECT 1 FROM information_schema.tables
+               WHERE table_schema=current_schema() AND table_name='deepseek_attempts'"""
+        ).fetchone()
+    data = _compare(client, model_case_limit=3)
+    assert data["paired"]["matched"] == 3, data["paired"]
+    assert len(requests) == 6
+    for first, second in zip(requests[::2], requests[1::2], strict=True):
+        assert [first["model"], second["model"]] == list(model_eval.MODELS.values())
+        assert first["messages"] == second["messages"]
+        payload = json.loads(first["messages"][1]["content"])
+        assert set(payload) == {"question", "evidence"}
+        assert model_eval.approved_question(payload["question"])
+        assert all(
+            set(e) == {"id", "text"} and model_eval.approved_evidence(e["text"])
+            for e in payload["evidence"]
+        )
+    for row in data["runs"]:
+        stats = row["summary"]
+        path = f"/evaluations/runs/{row['run_id']}/cases"
+        shown = client.get(path, params={"limit": 3}).json()["items"]
+        assert [r["case_id"] for r in shown] == ["TR10", "IT01", "HR06"]
+        assert stats["generated"] == stats["attempts"] == 3
+        assert stats["token_usage"] == 420 and stats["cost"] > 0
+        assert stats["failed_attempts"] == 0
+    with db() as conn:
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM deepseek_attempts WHERE status='ok'"
+            ).fetchone()["n"]
+            == 6
+        )
+
+
+def test_model_pair_requires_matching_evidence_and_all_planned_cases():
+    plan = {"case_ids": ["TR10"]}
+    first = {
+        "case_id": "TR10",
+        "evidence_digest": "same",
+        "generation": {"status": "ok", "model": "deepseek-flash"},
+        "fact_match": False,
+    }
+    second = {
+        **first,
+        "generation": {"status": "ok", "model": "deepseek-v4-pro"},
+        "fact_match": True,
+    }
+    assert model_eval.paired([first], [second], plan)["delta"] == 1
+    assert (
+        model_eval.paired([first], [second], {"case_ids": ["TR10", "IT01"]})["delta"]
+        is None
+    )
+    second["evidence_digest"] = "other"
+    assert model_eval.paired([first], [second], plan)["matched"] == 0
 
 
 @pytest.fixture
