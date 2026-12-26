@@ -279,6 +279,7 @@ def compose(t, task, candidates, hits, receipt):
     if not items or len(items) > 5:
         return [], {"status": "missing_evidence"}
     evidence = []
+    omitted = False
     with db() as c:
         for item in items:
             cid, call = item["chunk"], item["tool"]
@@ -287,9 +288,9 @@ def compose(t, task, candidates, hits, receipt):
             if not verified(p, item, hit, proof):
                 return [], {"status": "unverified_evidence"}
             if cid and not eligible(c, cid, primary, day):
-                if item["key"].startswith("passage_"):
-                    continue
-                return [], {"status": "not_approved"}
+                if not item["key"].startswith("passage_"):
+                    omitted = True
+                continue
             if UNSAFE.search(item["text"]) or len(item["text"]) > 450:
                 return [], {"status": "unsafe_content"}
             evidence.append(
@@ -331,4 +332,4 @@ def compose(t, task, candidates, hits, receipt):
     selected, answer = select_answer(answer, evidence, items)
     if selected:
         selected.extend(local)
-    return selected, {**answer, "model": model}
+    return selected, {**answer, "model": model, "partial": omitted}

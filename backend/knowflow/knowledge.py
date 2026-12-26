@@ -13,7 +13,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from . import export_policy
+from . import export_policy, retention
 from .db import allowed, audit, begin_op, current_user, db, finish_op, uid
 from .parsing import MAX_UPLOAD, ParseError, check_file, check_sensitive, parse_document
 from .retrieval import (
@@ -103,6 +103,7 @@ def init_knowledge(conn):
         )
     """)
     export_policy.initialize(conn)
+    retention.initialize(conn)
 
 
 def _file(key: str) -> Path:
@@ -786,27 +787,21 @@ def list_jobs(kb_id: str, user: Actor):
         rows = conn.execute(
             _JOB + " AND d.kb_id=%s ORDER BY j.created_at DESC", (kb_id,)
         ).fetchall()
-        return {"items": [_safe_job(row) for row in rows], "total": len(rows)}
+        items = [_safe_job(row) for row in rows]
+        if allowed(conn, user["user_id"], kb_id, "delete"):
+            items.extend(retention.jobs(conn, kb_id))
+            items.sort(key=lambda item: item["created_at"], reverse=True)
+        return {"items": items, "total": len(items)}
 
 
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, user: Actor):
     with db() as conn:
         _lock_scope(conn)
-        cleanup = conn.execute(
-            """
-            SELECT c.cleanup_id AS job_id,d.kb_id,d.document_id,c.status,c.updated_at
-            FROM document_cleanups c JOIN documents d USING(document_id) WHERE cleanup_id=%s
-        """,
-            (job_id,),
-        ).fetchone()
+        cleanup = retention.job(conn, job_id)
         if cleanup:
             _require(conn, user["user_id"], cleanup["kb_id"], "delete")
-            return {
-                **cleanup,
-                "stage": "cleanup",
-                "progress": 100 if cleanup["status"] == "cleared" else 0,
-            }
+            return retention.detail(conn, cleanup)
         job = _get_job(conn, job_id=job_id)
         _require(conn, user["user_id"], job["kb_id"], "manage")
         return _safe_job(job)
@@ -819,6 +814,35 @@ def change_job(
     actor, op = user["user_id"], "job_" + action
     with db() as conn:
         _lock_scope(conn)
+        cleanup = retention.job(conn, job_id, lock=True)
+        if cleanup:
+            _require(conn, actor, cleanup["kb_id"], "delete")
+            if action != "retry":
+                _conflict("已受理的文档删除不可取消。")
+            previous = begin_op(
+                conn,
+                actor,
+                op,
+                body.request_id,
+                {"job_id": job_id, **body.model_dump()},
+            )
+            if previous is not None:
+                return previous
+            if not cleanup["can_retry"] or (
+                cleanup["attempt"],
+                cleanup["revision"],
+            ) != (body.expected_attempt, body.expected_revision):
+                _conflict()
+            conn.execute(
+                """UPDATE document_cleanups SET status='blocked',local_status='queued',
+                   attempt=attempt+1,revision=revision+1,updated_at=clock_timestamp()
+                   WHERE cleanup_id=%s""",
+                (job_id,),
+            )
+            audit(conn, actor, "cleanup", job_id, "retry_queued")
+            return finish_op(
+                conn, actor, op, body.request_id, retention.job(conn, job_id)
+            )
         job = _get_job(conn, job_id=job_id, lock=True)
         _require(conn, actor, job["kb_id"], "manage")
         previous = begin_op(
@@ -969,7 +993,7 @@ def delete_document(document_id: str, body: DeleteRequest, user: Actor):
         conn.execute("UPDATE policy_state SET version=version+1 WHERE id=1")
         cleanup_id = uid()
         conn.execute(
-            "INSERT INTO document_cleanups(cleanup_id,document_id,status) VALUES (%s,%s,'blocked')",
+            "INSERT INTO document_cleanups(cleanup_id,document_id,status,local_status) VALUES (%s,%s,'blocked','queued')",
             (cleanup_id, document_id),
         )
         result = {
@@ -982,72 +1006,16 @@ def delete_document(document_id: str, body: DeleteRequest, user: Actor):
 
 
 def cleanup_one(conn) -> bool:
-    """Remove local copies after access is blocked. External retention is unverified."""
-    with conn.transaction():
-        row = conn.execute("""
-            SELECT c.* FROM document_cleanups c JOIN documents d USING(document_id)
-            WHERE d.deleted_at IS NOT NULL AND c.status='blocked'
-            ORDER BY c.updated_at LIMIT 1 FOR UPDATE OF c SKIP LOCKED
-        """).fetchone()
-        if not row:
-            return False
-        doc_id, task_id = row["document_id"], row["cleanup_id"]
-        conn.execute(
-            "UPDATE document_cleanups SET status='cleaning' WHERE cleanup_id=%s",
-            (task_id,),
-        )
-        try:
-            with conn.transaction():
-                originals = conn.execute(
-                    """
-                    SELECT storage_key,content_digest FROM document_versions WHERE document_id=%s
-                """,
-                    (doc_id,),
-                ).fetchall()
-                for item in originals:
-                    path = _file(item["storage_key"])
-                    if path.is_symlink():
-                        raise ParseError("原件路径异常。")
-                    if path.exists():
-                        _original(item)
-                        path.unlink()
-                conn.execute(
-                    "DELETE FROM version_releases WHERE document_id=%s", (doc_id,)
-                )
-                conn.execute(
-                    """
-                    DELETE FROM chunks c USING document_versions v
-                    WHERE c.version_id=v.version_id AND v.document_id=%s
-                """,
-                    (doc_id,),
-                )
-                conn.execute(
-                    """
-                    DELETE FROM index_builds b USING document_versions v
-                    WHERE b.version_id=v.version_id AND v.document_id=%s
-                """,
-                    (doc_id,),
-                )
-                conn.execute(
-                    "UPDATE documents SET title='',category='' WHERE document_id=%s",
-                    (doc_id,),
-                )
-                conn.execute(
-                    "UPDATE document_versions SET filename='' WHERE document_id=%s",
-                    (doc_id,),
-                )
-            result = "local_cleared"
-        except (OSError, ValueError):
-            result = "local_review"
-        audit(conn, "worker", "cleanup", task_id, result)
-        conn.execute(
-            """
-            UPDATE document_cleanups SET status='cleanup_pending',updated_at=now()
-            WHERE cleanup_id=%s
-        """,
-            (task_id,),
-        )
-        return True
+    return retention.cleanup_one(conn, _file, _original)
+
+
+@router.get("/retention/preview")
+def retention_preview(user: Actor):
+    if "admin" not in user["permissions"]:
+        raise HTTPException(403, "需要管理权限")
+    with db() as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        return retention.preview(conn)
 
 
 @router.post("/search")

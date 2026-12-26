@@ -104,6 +104,7 @@ class Question(Mutation):
     generation_model: str | None = None
     reviewed_only: bool = Field(default=False, strict=True)
     allow_fallback: bool = Field(default=False, strict=True)
+    model_planning: bool = Field(default=False, strict=True)
 
 
 @router.post("/sessions/{sid}/messages", status_code=202)
@@ -121,7 +122,7 @@ def send(sid: str, body: Question, user=CHAT_USER):
         ):
             return old
         if (
-            body.allow_fallback
+            (body.allow_fallback or body.model_planning)
             and not body.reviewed_only
             or body.reviewed_only
             and not body.generation_model
@@ -202,6 +203,7 @@ def send(sid: str, body: Question, user=CHAT_USER):
                         "generation_model": body.generation_model,
                         "reviewed_only": body.reviewed_only,
                         "allow_fallback": body.allow_fallback,
+                        "model_planning": body.model_planning,
                         "knowledge_base_ids": selected,
                         "demo": os.getenv("KF_DEMO", "1") == "1",
                         "drill": os.getenv("KF_DRILL", ""),
@@ -222,13 +224,17 @@ def send(sid: str, body: Question, user=CHAT_USER):
             (body.question[:36], sid),
         )
         audit(c, user, "message", tid)
-        return finish_op(
+        result = finish_op(
             c,
             user,
             "message",
             body.request_id,
             {"turn_id": tid, "state": "queued", "revision": 1},
         )
+    from .dispatcher import wake
+
+    wake.set()
+    return result
 
 
 class Cancel(Mutation):
@@ -558,6 +564,14 @@ def trace(ref: str, user=CHAT_USER):
           WHERE r.turn_id=%s AND v.kind='prompt' ORDER BY v.role""",
             (row["turn_id"],),
         ).fetchall()
+        plans = c.execute(
+            "SELECT revision,decision FROM field_plans WHERE turn_id=%s ORDER BY revision",
+            (row["turn_id"],),
+        ).fetchall()
         return dict(
-            **row, spans=spans, prompts=prompts, usage=deepseek.usage(c, row["turn_id"])
+            **row,
+            spans=spans,
+            plans=plans,
+            prompts=prompts,
+            usage=deepseek.usage(c, row["turn_id"]),
         )

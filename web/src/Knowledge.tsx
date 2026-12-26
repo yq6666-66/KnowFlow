@@ -15,6 +15,8 @@ import { base, ongoing, path, stamp, useAction, useList, useLoad, useUser, write
 import { Alert, Badge, Dialog, Empty, Field, Load, Metrics, Note, Pager, Title, label } from './ui'
 import { ExportReview } from './ExportReview'
 
+const jobRunning = (row: Row) => ongoing(row) || (row.stage === 'cleanup' && row.local_status === 'queued')
+
 function FileIcon({ title }: { title: string }) {
   const ext = title.split('.').pop()?.toLowerCase()
   return <span className={'file ' + ext}>{ext === 'xlsx' ? <FileSpreadsheet /> : <FileText />}</span>
@@ -182,7 +184,7 @@ export function Knowledge() {
   const endpoint = item ? '/knowledge-bases/' + path(item.kb_id) : null
   const docs = useList(endpoint && endpoint + '/documents')
   const jobs = useList(endpoint && canManage ? endpoint + '/jobs' : null, (data) =>
-    data.items.some(ongoing),
+    data.items.some(jobRunning),
   )
   const tab =
     canManage && params.get('tab') === 'jobs' ? 'jobs' : params.get('tab') === 'search' ? 'search' : 'docs'
@@ -238,7 +240,7 @@ export function Knowledge() {
               ['有效文档', counts?.filter((d) => d.active_version_id).length],
               ['分类', counts && new Set(counts.map((d) => d.category)).size],
               ...(canManage
-                ? [['处理中', jobs.data?.items.filter(ongoing).length] as [string, number | undefined]]
+                ? [['处理中', jobs.data?.items.filter(jobRunning).length] as [string, number | undefined]]
                 : []),
             ]}
           />
@@ -335,9 +337,9 @@ export function Knowledge() {
                                     {r.filename || title}
                                   </Link>
                                 </td>
-                                <td>{tab === 'docs' ? r.category : r.progress + '%'}</td>
+                                <td>{tab === 'docs' ? r.category : r.stage === 'cleanup' ? '第 ' + r.attempt + ' 次核对' : r.progress + '%'}</td>
                                 <td>
-                                  <Badge value={r.status} />
+                                  {r.stage === 'cleanup' ? <CleanupBadge row={r} /> : <Badge value={r.status} />}
                                 </td>
                                 <td>{stamp(r.created_at)}</td>
                                 <td>
@@ -687,7 +689,7 @@ export function Job() {
   const endpoint = '/jobs/' + path(id)
   const job = useLoad(
     endpoint,
-    (row) => ongoing(row) || (row.stage === 'cleanup' && ['blocked', 'cleaning'].includes(row.status)),
+    jobRunning,
   )
   const row = job.data
   const action = useAction()
@@ -715,9 +717,9 @@ export function Job() {
                 取消任务
               </button>
             )}
-            {row.status === 'failed' && (
+            {(row.status === 'failed' || row.can_retry) && (
               <button disabled={action.busy} onClick={() => update('retry')}>
-                重试
+                {row.can_retry ? '重试本地清理' : '重试'}
               </button>
             )}
             {row.stage !== 'cleanup' && (
@@ -729,10 +731,10 @@ export function Job() {
           <div className="panel stack">
             <div className="between">
               <h2>{stages[row.stage] || label(row.stage)}</h2>
-              <Badge value={row.status} />
+              {row.stage === 'cleanup' ? <CleanupBadge row={row} /> : <Badge value={row.status} />}
             </div>
             {row.stage === 'cleanup' ? (
-              <Note warn>文档已停止访问。清理范围仍需核对，不能据此认定所有副本均已删除。</Note>
+              <CleanupDetails row={row} />
             ) : (
               <>
                 <progress aria-label="任务进度" value={row.progress} max="100" />
@@ -750,6 +752,86 @@ export function Job() {
           <Alert error={action.error} />
         </>
       )}
+    </div>
+  )
+}
+
+const copies: Record<string, string> = {
+  originals: '登记原件',
+  derived: '关联结论、摘要与草稿字段',
+  releases: '在线发布记录',
+  chunks: '片段与双路检索数据',
+  indexes: '索引构建记录',
+  metadata: '名称与分类',
+  feedback_evaluation: '反馈与评测快照',
+  backup: '离线备份',
+  provider: '外部接收方',
+}
+const explanations: Record<string, string> = {
+  storage: '检查原件卷、挂载与访问权限后重试',
+  file_mismatch: '文件与登记不符，核对后重试',
+  database: '核对数据库写入状态与关联记录后重试',
+  dependency: '先处理前置清理失败',
+  needs_receipt: '尚无独立结论',
+}
+const copyStatus: Record<string, string> = {
+  cleared: '已清理',
+  failed: '失败',
+  deferred: '等待前置项',
+  unverified: '待核实',
+}
+
+function CleanupBadge({ row }: { row: Row }) {
+  if (row.local_status === 'failed') return <Badge value="failed">本地清理失败</Badge>
+  if (row.local_status === 'unverified') return <Badge value="unverified">缺少历史回执</Badge>
+  return <Badge value={row.status} />
+}
+
+function CleanupDetails({ row }: { row: Row }) {
+  const current = (row.receipts || []).filter((r: Row) => r.attempt === row.attempt)
+  const earlier = (row.receipts || []).filter((r: Row) => r.attempt < row.attempt)
+  return (
+    <>
+      <small>{row.title} · 第 {row.attempt} 次 · 受理于 {stamp(row.created_at)} · 本地核对期限 {stamp(row.check_by)}</small>
+      <Note warn={row.local_status !== 'cleared'}>
+        文档已停止访问。
+        {row.local_status === 'cleared'
+          ? '已核对本地清理项，反馈、评测、备份及外部范围仍需核实。'
+          : row.local_status === 'failed'
+            ? '请根据回执处理问题，再重试本地清理。重试不会恢复文档访问。'
+            : row.local_status === 'unverified'
+              ? '该历史任务缺少逐项回执，请核对原始审计记录。'
+              : '正在等待后台处理。'}
+      </Note>
+      {!!current.length && <ReceiptTable records={current} />}
+      {!!earlier.length && (
+        <details>
+          <summary>查看历史清理回执</summary>
+          <ReceiptTable records={earlier} />
+        </details>
+      )}
+    </>
+  )
+}
+
+function ReceiptTable({ records }: { records: Row[] }) {
+  return (
+    <div className="tableWrap">
+      <table>
+        <thead>
+          <tr><th>范围</th><th>状态</th><th>最近核对</th><th>复查说明</th></tr>
+        </thead>
+        <tbody>
+          {records.map((r) => (
+            <tr key={r.attempt + '/' + r.scope}>
+              <td>{copies[r.scope]}</td>
+              <td><Badge value={r.state === 'cleared' ? 'completed' : r.state}>{copyStatus[r.state]}</Badge></td>
+              <td>第 {r.attempt} 次 · {stamp(r.checked_at)}</td>
+              <td>{explanations[r.reason] || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException
 
-from . import provider_session, reviewed
+from . import planning, provider_session, reviewed
 from .db import account, audit, db, digest, uid
 from .db import scope_revision as revision
 from .retrieval import fetch_chunk
@@ -160,7 +160,10 @@ def _reserve(*, actor, model, purpose, request_id, scope_revision, task_id, body
                 scope_revision,
                 model,
                 (
-                    reviewed.VERSION
+                    planning.VERSION
+                    if body.get("messages")
+                    and body["messages"][0]["content"] == planning.SYSTEM
+                    else reviewed.VERSION
                     if body.get("messages")
                     and body["messages"][0]["content"].startswith(reviewed.SYSTEM)
                     else CHAT_VERSION
@@ -175,7 +178,16 @@ def _reserve(*, actor, model, purpose, request_id, scope_revision, task_id, body
 
 
 def _authorized(
-    c, actor, model, purpose, request_id, question, evidence, scope_revision, task_id
+    c,
+    actor,
+    model,
+    purpose,
+    request_id,
+    question,
+    evidence,
+    scope_revision,
+    task_id,
+    formal_permit=None,
 ):
     if (
         not _key()
@@ -191,6 +203,15 @@ def _authorized(
         row.get("id") != f"E{i}" for i, row in enumerate(evidence, 1)
     ):
         return False
+    if formal_permit is not None:
+        from .cases.paired import Permit
+
+        return (
+            type(formal_permit) is Permit
+            and purpose == "evaluation"
+            and task_id is None
+            and formal_permit.allows(c, actor, model, request_id, question, evidence)
+        )
     if purpose == "evaluation":
         from .cases.benchmark import benchmark
         from .cases.model_eval import approved_evidence, approved_question
@@ -231,6 +252,8 @@ def _authorized(
             ):
                 return False
         return True
+    if purpose == "chat" and task_id and question == planning.QUESTION:
+        return planning.authorized(c, actor, model, task_id, request_id, evidence)
     if purpose == "chat" and task_id and question.startswith(reviewed.PREFIX):
         return reviewed.permit(c, actor, model, task_id, request_id, question, evidence)
     if purpose != "chat" or question not in CHAT or not task_id:
@@ -344,7 +367,7 @@ def _post(body, key, timeout=30):
     )
 
 
-def _response(response, model, evidence):
+def _response(response, model, evidence, is_plan=False):
     if response.status_code != 200:
         return (
             {429: "rate_limited", 401: "auth_failed", 402: "insufficient_balance"}.get(
@@ -372,6 +395,10 @@ def _response(response, model, evidence):
         if choice["finish_reason"] != "stop":
             return "truncated", stats, cost
         result = json.loads(choice["message"]["content"])
+        if is_plan:
+            if not isinstance(result, dict) or set(result) != {"steps"}:
+                return "invalid_output", stats, cost
+            return "ok", {**stats, "steps": result["steps"]}, cost
         text = result["generated_text"]
         ids = result["citation_ids"]
         if ids == [] and text == "" and all("key" in row for row in evidence):
@@ -405,6 +432,7 @@ def generate(
     evidence,
     scope_revision,
     task_id=None,
+    formal_permit=None,
 ):
     started = time.monotonic()
     base = {
@@ -427,8 +455,10 @@ def generate(
         evidence,
         scope_revision,
         task_id,
+        formal_permit,
     )
-    scoped = purpose == "chat" and question.startswith(reviewed.PREFIX)
+    is_plan = purpose == "chat" and question == planning.QUESTION
+    scoped = purpose == "chat" and (is_plan or question.startswith(reviewed.PREFIX))
     with db() as c:
         if not _authorized(c, *args):
             return {**base, "status": "denied"}
@@ -436,9 +466,17 @@ def generate(
         if scoped:
             if _request_window(c, task_id, evidence) < 1:
                 return {**base, "status": "insufficient_time"}
-            body["messages"][0]["content"] = reviewed.SYSTEM + reviewed.directions(
-                c, request_id.split(":")[0]
-            )
+            if is_plan:
+                if (
+                    _request_window(c, task_id, evidence) < 12
+                    or sum(_ledger(c)) + 2 * _ceiling(model) > _limit()
+                ):
+                    return {**base, "status": "insufficient_margin"}
+                body["messages"][0]["content"] = planning.SYSTEM
+            else:
+                body["messages"][0]["content"] = reviewed.SYSTEM + reviewed.directions(
+                    c, request_id.split(":")[0]
+                )
     if len(json.dumps(body, ensure_ascii=False).encode()) > MAX_INPUT - 200:
         return {**base, "status": "too_large"}
     try:
@@ -464,8 +502,10 @@ def generate(
         state, cost = "insufficient_time", 0
     elif allowed:
         try:
+            if is_plan:
+                window = min(window, 8.0)
             response = _post(body, _key(), window) if scoped else _post(body, _key())
-            state, fields, cost = _response(response, model, evidence)
+            state, fields, cost = _response(response, model, evidence, is_plan)
         except httpx.TimeoutException:
             state = "timeout"
         except httpx.HTTPError:
@@ -480,6 +520,7 @@ def generate(
         c.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
         if state == "ok" and not _authorized(c, *args):
             state = "access_changed"
+            fields.pop("steps", None)
             fields.pop("generated_text", None)
             fields.pop("citation_ids", None)
         c.execute(
@@ -524,7 +565,7 @@ def rejection_reason(question, result, evidence):
 
 def usage(c, tid):
     rows = c.execute(
-        """SELECT d.model,d.status,d.prompt_tokens,d.completion_tokens,
+        """SELECT d.model,d.status,d.prompt_tokens,d.completion_tokens,d.prompt_version,
           d.estimated_micro/1000000.0 cost_cny,d.duration_ms FROM deepseek_attempts d
           JOIN agent_tasks a USING(task_id) WHERE a.turn_id=%s ORDER BY d.created_at""",
         (tid,),

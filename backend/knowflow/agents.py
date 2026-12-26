@@ -160,7 +160,13 @@ def plan(question, fields, memory):
         not leave or bool(re.search("提前|制度|申请|请假|能请|可以请|条件|规定", q))
     )
     grade = travel and "等级" in q and not limit
+    ticket = bool(
+        re.search("VPN|客户端|工单|升级", q, re.IGNORECASE)
+        and re.search("超时|同步", q)
+    )
     branches = []
+    if ticket:
+        branches.append("历史工单 " + question.strip())
     if notice:
         branches.append("差旅管理制度 出差提前申请 工作日")
     if limit and city:
@@ -176,6 +182,7 @@ def plan(question, fields, memory):
         "purpose": fields.get("purpose", memory.get("purpose") if follow else None),
         "notice": notice,
         "grade": grade,
+        "ticket": ticket,
         "limit": limit,
         "draft": draft,
         "other": other,
@@ -325,19 +332,22 @@ def execute(turn, task, p, rows):
             cache[identity] = call_tool(turn, task, name, request)
         out[key] = cache[identity]
 
-    if p["grade"] or (
-        p["limit"] and any(table(r, p["city"]) is not None for r in rows)
-    ):
-        invoke("grade", "get_my_travel_grade")
-    if p["leave"]:
-        invoke(
-            "leave",
-            "get_my_leave_balance",
-            as_of=today().isoformat(),
-            leave_type="年假",
-        )
-    if p["report"] and p["quarter"] and "report" in perms:
-        invoke("report", "summarize_travel", **p["quarter"])
+    actions = turn.get("_actions", ["grade", "leave", "report"])
+    for action in dict.fromkeys(actions):
+        if action == "grade" and (
+            p["grade"]
+            or (p["limit"] and any(table(r, p["city"]) is not None for r in rows))
+        ):
+            invoke("grade", "get_my_travel_grade")
+        if action == "leave" and p["leave"]:
+            invoke(
+                "leave",
+                "get_my_leave_balance",
+                as_of=today().isoformat(),
+                leave_type="年假",
+            )
+        if action == "report" and p["report"] and p["quarter"] and "report" in perms:
+            invoke("report", "summarize_travel", **p["quarter"])
     return out
 
 
@@ -505,7 +515,7 @@ def propose(p, rows, tools):
             pending.append("汇总仅限本人，请写明年份和季度。")
     if p["other"]:
         pending.append("不提供他人业务数据。")
-    if not candidates and not pending:
+    if p.get("ticket") or (not candidates and not pending):
         version = re.search(r"\d+\.\d+", p["question"])
         if (
             re.search("超时|同步", p["question"])
@@ -519,6 +529,8 @@ def propose(p, rows, tools):
             if _ticket_matches(p["question"], r)
         ]:
             unique("ticket", tickets)
+        elif p.get("ticket"):
+            pending.append("未找到匹配该版本的历史工单。")
     if not candidates and not pending and (row := direct_extract(p["question"], safe)):
         add("excerpt", "原文摘录：" + row["text"], row)
     return candidates, list(dict.fromkeys(pending))

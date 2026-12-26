@@ -3,14 +3,16 @@
 import logging
 import time
 from datetime import date
+from threading import Event
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import agents, deepseek, generation, reviewed
+from . import agents, deepseek, generation, planning, reviewed
 from .db import account, audit, db, digest, scope_revision, uid
 from .retrieval import fetch_chunk
 
+wake = Event()
 ACTIVE = ("queued", "running", "reviewing")
 
 
@@ -137,7 +139,8 @@ def publish(t, p, candidates, pending, task, start, external=None):
             (rid, tid, rev, digest(candidates)),
         )
         passed = {}
-        rejected = False
+        rejected = set()
+        original_pending = list(pending)
         for candidate in candidates:
             cid = uid()
             key = candidate["key"]
@@ -181,12 +184,13 @@ def publish(t, p, candidates, pending, task, start, external=None):
             if ok:
                 passed[key] = (cid, candidate["text"])
             else:
-                rejected = True
+                rejected.add(key)
                 pending.append("部分证据无法复核。")
         if rejected and external:
-            passed.clear()
-            pending = ["审核未通过，仅展示获准来源。"]
-        if rejected and rev == 1 and not external:
+            # Retain only independently verified claims. Never attach the rejected summary.
+            external = None
+            pending = ["部分字段未通过审核，已撤下整份模型概述。"]
+        if rejected and rev == 1 and not t["params"].get("generation_model"):
             c.execute("UPDATE reviews SET status='returned' WHERE review_id=%s", (rid,))
             complete(
                 c, t, task, "review", start, "初审核对未通过，退回一次", "returned"
@@ -200,7 +204,11 @@ def publish(t, p, candidates, pending, task, start, external=None):
                 "UPDATE turns SET revision=2,state='running',stage='revision' WHERE turn_id=%s",
                 (tid,),
             )
-            return "retry"
+            return {
+                "keys": rejected,
+                "retained": [i for i in candidates if i["key"] not in rejected],
+                "pending": original_pending,
+            }
         c.execute(
             "UPDATE reviews SET status=%s WHERE review_id=%s",
             ("approved" if passed else "withheld", rid),
@@ -317,8 +325,14 @@ def external_candidate(t, task, candidates):
     return answer
 
 
-def dispatch(t):
+def dispatch(t, repair=None):
     p = t["params"]["plan"]
+    if repair:
+        # Rebuild only rejected fields. All retained claims still undergo live review.
+        p = dict(p)
+        for k in ("notice", "limit", "grade", "policy", "leave", "report", "ticket"):
+            if ("balance" if k == "leave" else k) not in repair["keys"]:
+                p[k] = False
     task = start_task(t, "retrieval")
     start = time.monotonic()
     hits = agents.retrieve(t, p)
@@ -341,9 +355,26 @@ def dispatch(t):
                 "INSERT INTO retrieval_hits VALUES(%s,1,%s,%s)",
                 (task, hit["chunk_id"], Jsonb(ranks)),
             )
+    params = dict(t["params"], plan=p)
+    decision = planning.decide({**t, "params": params}, task, hits)
+    if repair:
+        decision["repair"] = sorted(repair["keys"])
+    t["_actions"] = [step["action"] for step in decision["steps"]]
+    with db() as c:
+        guard(c, t)
+        planning.save(c, t, decision)
     task = start_task(t, "business")
     start = time.monotonic()
-    tools = agents.execute(t, task, p, hits) if t["params"]["demo"] else {}
+    if repair:
+        tools = repair["tools"]
+        business_detail = "仅复核原有回执，未再次调用工具"
+    else:
+        tools = agents.execute(t, task, p, hits) if params["demo"] else {}
+        business_detail = "无需工具或不在授权范围"
+        if tools:
+            business_detail = "只读 MCP · " + (
+                "回执待核" if any(not v for v in tools.values()) else "已核实回执"
+            )
     with db() as c:
         complete(
             c,
@@ -351,10 +382,7 @@ def dispatch(t):
             task,
             "business",
             start,
-            "只读 MCP · "
-            + ("回执待核" if any(not v for v in tools.values()) else "已核实回执")
-            if tools
-            else "无需工具或不在授权范围",
+            business_detail,
             "completed" if tools or p["draft"] else "skipped",
         )
 
@@ -370,7 +398,24 @@ def dispatch(t):
                 "本地故障演练 · " + name + " · " + status,
             )
 
-    candidates, pending = generation.generate(t["params"], hits, tools, record)
+    candidates, pending = generation.generate(params, hits, tools, record)
+    if repair:
+        candidates = repair["retained"] + [
+            item for item in candidates if item["key"] in repair["keys"]
+        ]
+        if repair["keys"] - {item["key"] for item in candidates}:
+            pending.append("部分字段补查后仍缺少依据，已留空。")
+        pending = list(dict.fromkeys(repair["pending"] + pending))
+        p = t["params"]["plan"]
+    order = {s["goal"]: i for i, s in enumerate(decision["steps"])}
+    candidates.sort(key=lambda item: order.get(item["key"], len(order)))
+    if decision["mode"] == "model":
+        clarify = {s["goal"] for s in decision["steps"] if s["action"] == "clarify"}
+        if clarify:
+            candidates = [item for item in candidates if item["key"] not in clarify]
+            pending.extend(
+                "请补充条件以便" + planning.LABELS[g] + "。" for g in sorted(clarify)
+            )
     external = None
     model = t["params"].get("generation_model")
     tools_only = (
@@ -394,6 +439,8 @@ def dispatch(t):
         if t["params"].get("reviewed_only") and (candidates or not pending):
             candidates, external = reviewed.compose(t, task, candidates, hits, receipt)
             model = external.get("model", model)
+            if external.get("partial"):
+                pending.append("部分内容缺少外发许可，仅保留已核准且可核实的结论。")
         else:
             external = (
                 external_candidate(t, task, candidates)
@@ -437,19 +484,28 @@ def dispatch(t):
                     ),
                     candidate["chunk"],
                 )
-    if publish(t, p, candidates, pending, task, time.monotonic(), external) == "retry":
-        dispatch({**t, "revision": 2})
+    retry = publish(t, p, candidates, pending, task, time.monotonic(), external)
+    if retry:
+        dispatch({**t, "revision": 2}, {**retry, "tools": tools})
 
 
 def loop(stop):
+    from .gateway import worker_transport
+
+    with worker_transport():
+        _consume(stop)
+
+
+def _consume(stop):
     while not stop.is_set():
+        wake.clear()
         t = None
         try:
             t = take()
             if t:
                 dispatch(t)
             else:
-                stop.wait(0.4)
+                wake.wait(0.4)
         except Exception as exc:  # noqa: BLE001 - isolate a failed turn without exposing request text
             if not isinstance(exc, Stop):
                 logging.getLogger(__name__).error(

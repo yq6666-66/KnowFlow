@@ -30,6 +30,7 @@ async def lifespan(app):
         yield
     finally:
         stop.set()
+        dispatcher.wake.set()
         for thread in threads:
             thread.join(3)
 

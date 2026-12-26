@@ -501,6 +501,8 @@ def lookup(request_id: str, operation: str, user=SIGNED_IN):
         }
         if operation in rights:
             result = row["result"] or {}
+            if operation == "job_retry" and result.get("stage") == "cleanup":
+                rights[operation] = "delete"
             doc = c.execute(
                 """SELECT d.kb_id FROM documents d LEFT JOIN document_versions v USING(document_id)
              LEFT JOIN ingest_jobs j USING(version_id) WHERE d.document_id=%s OR v.version_id=%s OR j.job_id=%s LIMIT 1""",

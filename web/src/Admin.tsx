@@ -4,6 +4,7 @@ import { Check, ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { path, stamp, useAction, useList, useLoad, write, type Row } from './api'
 import { Alert, Badge, Dialog, Empty, Field, Load, Metrics, Note, Tabs, Title } from './ui'
 import { GenerationService } from './Generation'
+import { RetentionPreview } from './RetentionPreview'
 
 const permissions: Record<string, string> = {
   read: '阅读',
@@ -284,7 +285,7 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
         }
       />
       <AdminTabs />
-      {!prompts && <><GenerationService /><Operations /></>}
+      {!prompts && <><GenerationService /><Operations /><RetentionPreview /></>}
       <Load state={list} />
       {!prompts && <h2>本地配置版本</h2>}
       <div className="between">

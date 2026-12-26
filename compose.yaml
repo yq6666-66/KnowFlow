@@ -13,6 +13,7 @@ x-runtime: &runtime
     KF_MODELS: /models
     KF_DEMO: "${KF_DEMO:-1}"
     KF_DRILL: "${KF_DRILL:-}"
+    KF_MCP_REUSE: "${KF_MCP_REUSE:-1}"
     KF_DISPATCH_WORKERS: "${KF_DISPATCH_WORKERS:-2}"
   volumes:
     - originals:/data

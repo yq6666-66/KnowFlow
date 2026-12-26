@@ -1030,6 +1030,38 @@ function TraceGraph({ spans }: { spans: Row[] }) {
     </div>
   )
 }
+const planFields: Record<string, string> = {
+  limit: '住宿限额', notice: '差旅申请时限', grade: '本人等级', report: '差旅汇总',
+  policy: '年假制度', balance: '年假余额', ticket: '历史工单', excerpt: '资料查阅',
+}
+const planActions: Record<string, string> = {
+  grade: '核对本人等级', read: '查阅有效原文', leave: '查询本人余额', report: '按期间汇总',
+  deny: '拒绝查询', clarify: '补充条件',
+}
+
+function Decision({ entry }: { entry: Row }) {
+  const decision = entry.decision
+  return (
+    <section className="panel stack">
+      <div className="between">
+        <h2>任务拆解 · 第 {entry.revision} 轮</h2>
+        <span className="scope">{decision.mode === 'model' ? '模型建议已核验' : '本地规划'}</span>
+      </div>
+      {decision.repair && <small>仅修订{decision.repair.map((k: string) => planFields[k]).join('、')}。其他字段重新核验，未再次调用工具。</small>}
+      {decision.reason && <small>{decision.reason === 'local_only'
+        ? '该任务仅在本地处理。'
+        : '模型规划不可用或未通过检查，已按本地规则继续。'}</small>}
+      {decision.steps.map((step: Row, i: number) => (
+        <div className="between listRow" key={step.goal}>
+          <strong>{i + 1} · {planFields[step.goal]}</strong>
+          <span>{planActions[step.action]}</span>
+        </div>
+      ))}
+      <small>以上为拟执行步骤，实际执行与审核结果见协作记录。</small>
+    </section>
+  )
+}
+
 export function Trace() {
   const { id } = useParams()
   const from = useLocation().state?.from
@@ -1055,6 +1087,7 @@ export function Trace() {
               ['费用估算上界', cny(trace.usage?.cost)],
             ]}
           />
+          {trace.plans?.map((entry: Row) => <Decision key={entry.revision} entry={entry} />)}
           <TraceGraph spans={trace.spans} />
           {!!trace.prompts?.length && (
             <section className="panel stack">
@@ -1074,7 +1107,7 @@ export function Trace() {
                 <div key={i} className="between listRow">
                   <div>
                     <strong>
-                      第 {i + 1} 次 · {modelName(a.model)}
+                      第 {i + 1} 次 · {modelName(a.model)} · {a.prompt_version === 'flow-plan-v1' ? '任务规划' : '整理回答'}
                     </strong>
                     <small>
                       输入 {a.prompt_tokens ?? '—'} Token · 输出 {a.completion_tokens ?? '—'} Token

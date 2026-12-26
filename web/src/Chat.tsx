@@ -538,7 +538,11 @@ export default function Chat() {
   const generation = useGeneration()
   const [model, setModel] = useState('')
   const [fallback, allowFallback] = useState(false)
-  useEffect(() => { allowFallback(false) }, [model])
+  const [planWithModel, setPlanWithModel] = useState(false)
+  useEffect(() => {
+    allowFallback(false)
+    setPlanWithModel(false)
+  }, [model])
   const [kb, choose] = useState('')
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
@@ -577,6 +581,7 @@ export default function Chat() {
           generation_model: model || undefined,
           reviewed_only: !!model,
           allow_fallback: !!model && fallback,
+          model_planning: !!model && planWithModel,
         })
         return { sid, turn }
       },
@@ -779,6 +784,10 @@ export default function Chat() {
           {model && (
             <div className="externalNotice" role="status">
               仅发送本轮提炼的任务、核准的合成事实和必要模拟值。预算余 {cny(generation.data?.remaining_cny)}。
+              <label className="row consent">
+                <input type="checkbox" checked={planWithModel} onChange={(e) => setPlanWithModel(e.target.checked)} />
+                允许模型规划本轮步骤，最多增加一次计费调用。工具权限仍由本地核对。
+              </label>
               <label className="row consent">
                 <input type="checkbox" checked={fallback} onChange={(e) => allowFallback(e.target.checked)} />
                 超时或限流时，允许切换一次至另一个已获授权的模型

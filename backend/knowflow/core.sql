@@ -71,3 +71,9 @@ CREATE TABLE IF NOT EXISTS reviewed_packets(
     packet_digest text NOT NULL,
     PRIMARY KEY (task_id,model)
 );
+
+CREATE TABLE IF NOT EXISTS field_plans (
+    turn_id text, revision int, decision jsonb NOT NULL,
+    PRIMARY KEY(turn_id,revision),
+    FOREIGN KEY(turn_id,revision) REFERENCES turn_revisions ON DELETE CASCADE
+);

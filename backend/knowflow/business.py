@@ -16,8 +16,11 @@ EXPENSES = (
 )
 
 
-def run(name, args):
-    call = os.environ["KF_CALL_ID"]
+def run(name, args, *, call=None):
+    if os.getenv("KF_AUDIT_OFF") == "1":
+        raise ValueError("audit unavailable")
+    if call is None:
+        call = os.environ["KF_CALL_ID"]
     with db() as c:
         c.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
         row = c.execute(
@@ -111,6 +114,20 @@ def summarize_travel(
     if group_by is not None:
         args["group_by"] = group_by
     return run("summarize_travel", args)
+
+
+if os.getenv("KF_MCP_BOUND") == "1":
+
+    @mcp.tool()
+    def bound_read(call_id: str, operation: str, arguments: dict) -> dict:
+        """Use a fresh server-issued call ID for exactly one authorized read."""
+        if operation not in (
+            "summarize_travel",
+            "get_my_leave_balance",
+            "get_my_travel_grade",
+        ):
+            raise ValueError("unsupported")
+        return run(operation, arguments, call=call_id)
 
 
 if __name__ == "__main__":
