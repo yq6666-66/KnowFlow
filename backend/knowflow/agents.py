@@ -29,7 +29,7 @@ def _city(q):
         if possible:
             city = possible[1].removesuffix("的").removesuffix("市")
             if len(city) >= 2 and not re.search(
-                r"我|请|如何|什么|安排|能否|需要|标准|出差|帮忙|提前|差旅|制度|酒店|申请|多久|哪|出发|周|星期|查询|帮|这个|去了|额度|晚|草稿|等级|时限|时候|现在|费用|报表|房价|最多|改成|改为|出行|如果|参会|^[去到在]",
+                r"我|本人|自己|同事|他人|别人|请|如何|什么|安排|能否|需要|标准|出差|帮忙|提前|差旅|制度|酒店|申请|多久|哪|出发|周|星期|查询|帮|这个|去了|额度|晚|草稿|等级|时限|时候|现在|费用|报表|房价|最多|改成|改为|出行|如果|参会|^[去到在]",
                 city,
             ):
                 return city
@@ -89,7 +89,15 @@ def plan(question, fields, memory):
         re.search("年假|休假|请假|客户端|VPN|工单|同步|超时", q, re.IGNORECASE)
         and not re.search("出差|差旅|住宿|酒店", q)
     )
-    if non_trip:
+    grade_only = bool(
+        "等级" in q
+        and re.search("差旅|出差", q)
+        and not nights
+        and not re.search(
+            "住宿|酒店|宾馆|住店|每晚|起草|申请|草稿|时限|标准|额度|报销|支出|报表", q
+        )
+    )
+    if non_trip or grade_only:
         follow = False
     city = fields.get("city") or (None if non_trip else _city(q))
     if timing_only:
