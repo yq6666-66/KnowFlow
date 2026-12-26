@@ -7,7 +7,7 @@ from datetime import date
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import agents, deepseek, generation
+from . import agents, deepseek, generation, reviewed
 from .db import account, audit, db, digest, scope_revision, uid
 from .retrieval import fetch_chunk
 
@@ -148,7 +148,7 @@ def publish(t, p, candidates, pending, task, start, external=None):
                 else None
             )
             record = receipt(c, actor, tid, tool) if tool else None
-            ok = agents.review(p, candidate, live, record)
+            ok = reviewed.verified(p, candidate, live, record)
             c.execute(
                 "INSERT INTO claims VALUES(%s,%s,%s,%s,%s)",
                 (
@@ -236,12 +236,17 @@ def publish(t, p, candidates, pending, task, start, external=None):
                     )
             if p["city"] and ("notice" in passed or "limit" in passed):
                 facts = {
-                    k: p[k] for k in ("city", "departure_date", "draft", "next_week")
+                    k: p.get(k)
+                    for k in ("city", "departure_date", "draft", "next_week", "nights")
                 }
                 c.execute(
                     """INSERT INTO summaries VALUES(%s,%s,%s) ON CONFLICT(session_id) DO UPDATE
                     SET turn_id=excluded.turn_id,facts=excluded.facts""",
                     (t["session_id"], tid, Jsonb(facts)),
+                )
+            elif p["policy"] or p["leave"] or "ticket" in passed:
+                c.execute(
+                    "DELETE FROM summaries WHERE session_id=%s", (t["session_id"],)
                 )
         state = ("partial" if pending else "published") if passed else "sources_only"
         notice = " ".join(pending) or (
@@ -367,13 +372,34 @@ def dispatch(t):
 
     candidates, pending = generation.generate(t["params"], hits, tools, record)
     external = None
-    if model := t["params"].get("generation_model"):
+    model = t["params"].get("generation_model")
+    tools_only = (
+        t["params"].get("reviewed_only")
+        and candidates
+        and all(item["tool"] and not item["chunk"] for item in candidates)
+    )
+    if model and tools_only:
+        with db() as c:
+            guard(c, t)
+            span(
+                c,
+                t,
+                "generation",
+                "skipped",
+                time.monotonic(),
+                "仅核对本人只读回执，未外发",
+            )
+    elif model:
         started = time.monotonic()
-        external = (
-            external_candidate(t, task, candidates)
-            if not pending
-            else {"status": "missing_evidence"}
-        )
+        if t["params"].get("reviewed_only") and (candidates or not pending):
+            candidates, external = reviewed.compose(t, task, candidates, hits, receipt)
+            model = external.get("model", model)
+        else:
+            external = (
+                external_candidate(t, task, candidates)
+                if not pending
+                else {"status": "missing_evidence"}
+            )
         with db() as c:
             guard(c, t)
             span(
@@ -386,7 +412,16 @@ def dispatch(t):
             )
         if external["status"] != "ok":
             candidates = []
-            pending = ["外部生成未通过核验或服务不可用，仅展示当前获准来源。"]
+            if external["status"] in ("not_approved", "denied"):
+                pending = [
+                    "当前证据未获该模型的外发许可，或授权已变化。仅展示可查阅的原文。"
+                ]
+            elif external["status"] in ("conflicting_evidence", "abstained"):
+                pending = ["证据不足或条文存在冲突，请对照原文核实。"]
+            elif external["status"] == "insufficient_time":
+                pending = ["剩余时间不足以核验结果，本次未继续调用模型。请查看原文。"]
+            elif not pending:
+                pending = ["外部生成未通过核验或服务不可用，仅展示当前获准来源。"]
     task = start_task(t, "review")
     drill = t["params"].get("drill")
     if drill == "review_timeout":

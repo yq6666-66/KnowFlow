@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { base, ongoing, path, stamp, useAction, useList, useLoad, useUser, write, type Row } from './api'
 import { Alert, Badge, Dialog, Empty, Field, Load, Metrics, Note, Pager, Title, label } from './ui'
+import { ExportReview } from './ExportReview'
 
 function FileIcon({ title }: { title: string }) {
   const ext = title.split('.').pop()?.toLowerCase()
@@ -488,6 +489,7 @@ export function Document() {
   const item = doc.data
   const permissions: string[] = bases.data?.items.find((k) => k.kb_id === item?.kb_id)?.actions || []
   const [version, preview] = useState<Row>()
+  const [review, setReview] = useState<Row>()
   const [upload, setUpload] = useState(false)
   const [edit, setEdit] = useState(false)
   const [deletion, setDeletion] = useState<Row>()
@@ -556,6 +558,11 @@ export function Document() {
                                 : '预览'}
                             </button>
                           )}
+                          {v.published_at && permissions.includes('manage') && permissions.includes('publish') && (
+                            <button className="ghost" onClick={() => setReview(v)}>
+                              外发审核
+                            </button>
+                          )}
                           {v.job_id && permissions.includes('manage') && (
                             <Link to={'/jobs/' + path(v.job_id)}>任务</Link>
                           )}
@@ -581,6 +588,7 @@ export function Document() {
             </div>
           )}
           {!edit && !deletion && <Alert error={action.error} />}
+          {review && <ExportReview version={review} close={() => setReview(undefined)} />}
           {version && (
             <Preview
               version={version}

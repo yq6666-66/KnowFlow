@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { path, stamp, useAction, useList, useLoad, write, type Row } from './api'
-import { Alert, Badge, Dialog, Empty, Field, Load, Note, Tabs, Title } from './ui'
+import { Alert, Badge, Dialog, Empty, Field, Load, Metrics, Note, Tabs, Title } from './ui'
 import { GenerationService } from './Generation'
 
 const permissions: Record<string, string> = {
@@ -284,7 +284,7 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
         }
       />
       <AdminTabs />
-      {!prompts && <GenerationService />}
+      {!prompts && <><GenerationService /><Operations /></>}
       <Load state={list} />
       {!prompts && <h2>本地配置版本</h2>}
       <div className="between">
@@ -346,6 +346,11 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
       {draft !== undefined && latest && (
         <Dialog title="保存新版本" close={() => edit(undefined)}>
           <small>基于 v{latest.version} 编辑，请勿填写密钥或真实个人信息。</small>
+          {prompts && (
+            <small>
+              已审核问答仅使用预设指令。检索可写【原文优先】或【结论优先】，业务可写【金额优先】或【时限优先】，审核可写【严格核对】。其他文字作为本地说明。
+            </small>
+          )}
           <Field name={prompts ? '提示词' : '配置内容'}>
             <textarea value={draft} rows={10} onChange={(e) => edit(e.target.value)} />
           </Field>
@@ -372,5 +377,43 @@ export function Versions({ prompts = false }: { prompts?: boolean }) {
         </Dialog>
       )}
     </div>
+  )
+}
+
+function Operations() {
+  const info = useLoad('/operations/health')
+  const data = info.data
+  const signal: Record<string, string> = {
+    low_volume: '样本不足，暂不判断趋势',
+    alert: '连续两窗失败率达到 5%，请核查故障',
+    observe: '存在失败，请复核',
+    clear: '两窗未出现系统失败',
+  }
+  return (
+    <section className="panel stack">
+      <div className="between">
+        <h2>运行监测</h2>
+        <button className="ghost" disabled={info.loading} onClick={info.reload}>刷新监测</button>
+      </div>
+      <Load state={info} />
+      {data && <>
+        <Metrics items={[
+          ['问答排队', data.current.queued],
+          ['处理与审核中', data.current.active],
+          ['超期未完成', data.current.overdue],
+          ['待处理及入库中', data.current.ingest],
+        ]} />
+        <Note warn={data.signal === 'alert' || data.current.overdue > 0}>
+          {signal[data.signal]} · 模型费用待确认 {data.current.unconfirmed} 笔
+        </Note>
+        {data.windows.map((w: Row) => (
+          <div className="between listRow" key={w.start_at}>
+            <strong>{stamp(w.start_at)} 起 5 分钟</strong>
+            <small>完成 {w.finished} · 失败 {w.failed} · 仅原文 {w.sources_only} · 部分回答 {w.partial} · P95 {w.p95_ms == null ? '—' : w.p95_ms + ' ms'}</small>
+          </div>
+        ))}
+        <small>统计最近两个完整窗口，每窗至少 20 个有效终态才判断趋势。主动取消或被新提问替换的请求单列在追踪中。</small>
+      </>}
+    </section>
   )
 }

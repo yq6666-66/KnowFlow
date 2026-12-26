@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, Inbox, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { ApiError, path, useLoad } from './api'
@@ -270,10 +270,15 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!
+    const opener = document.activeElement
     el.showModal()
-    return () => el.close()
+    // Close while the dialog is still mounted so native focus restoration can run.
+    return () => {
+      el.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog

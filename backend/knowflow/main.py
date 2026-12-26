@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from threading import Event, Thread
 from urllib.parse import urlsplit
@@ -16,11 +17,21 @@ from .seed import initialize
 async def lifespan(app):
     initialize()
     stop = Event()
-    thread = Thread(target=dispatcher.loop, args=(stop,), daemon=True)
-    thread.start()
-    yield
-    stop.set()
-    thread.join(3)
+    try:
+        count = max(1, min(4, int(os.getenv("KF_DISPATCH_WORKERS", "2"))))
+    except ValueError:
+        count = 1
+    threads = [
+        Thread(target=dispatcher.loop, args=(stop,), daemon=True) for _ in range(count)
+    ]
+    for thread in threads:
+        thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join(3)
 
 
 app = FastAPI(title="KnowFlow", version="0.1.0", lifespan=lifespan)

@@ -64,3 +64,10 @@ CREATE TABLE IF NOT EXISTS generated_summaries(
     attempt_id text NOT NULL UNIQUE REFERENCES deepseek_attempts,
     summary text NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS reviewed_packets(
+    task_id text REFERENCES agent_tasks,
+    model text NOT NULL,
+    packet_digest text NOT NULL,
+    PRIMARY KEY (task_id,model)
+);

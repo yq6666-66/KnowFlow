@@ -51,16 +51,20 @@ def run(name, args):
             ):
                 raise ValueError("period")
             items = [e for e in EXPENSES if start <= e[0] < end]
+            grouping = args.get("group_by", "city")
+            if grouping not in {"city", "month"}:
+                raise ValueError("group_by")
+            sums = {}
+            for day, city, currency, amount in items:
+                key = (day[:7] if grouping == "month" else city, currency)
+                sums[key] = sums.get(key, 0) + amount
             groups = [
-                {
-                    "label": city,
-                    "currency": currency,
-                    "amount": sum(x[3] for x in items if x[1:3] == (city, currency)),
-                }
-                for city, currency in sorted({x[1:3] for x in items})
+                {"label": label, "currency": currency, "amount": amount}
+                for (label, currency), amount in sorted(sums.items())
             ]
             result = {
                 "groups": groups,
+                "group_by": grouping,
                 "record_count": len(items),
                 "start": start,
                 "end": end,
@@ -100,8 +104,13 @@ def get_my_leave_balance(as_of: str, leave_type: str) -> dict:
 
 
 @mcp.tool()
-def summarize_travel(as_of: str, start: str, end: str) -> dict:
-    return run("summarize_travel", {"as_of": as_of, "start": start, "end": end})
+def summarize_travel(
+    as_of: str, start: str, end: str, group_by: str | None = None
+) -> dict:
+    args = {"as_of": as_of, "start": start, "end": end}
+    if group_by is not None:
+        args["group_by"] = group_by
+    return run("summarize_travel", args)
 
 
 if __name__ == "__main__":

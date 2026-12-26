@@ -537,6 +537,8 @@ export default function Chat() {
   const bases = useList('/knowledge-bases')
   const generation = useGeneration()
   const [model, setModel] = useState('')
+  const [fallback, allowFallback] = useState(false)
+  useEffect(() => { allowFallback(false) }, [model])
   const [kb, choose] = useState('')
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
@@ -550,20 +552,14 @@ export default function Chat() {
   const pending = turnId || (latest && running(latest.state) ? latest.turn_id : '')
   const current = sessions.data?.items.find((s) => s.session_id === id)
   const examples = user.role === 'restricted' ? prompts.slice(2) : prompts
-  const preset = examples.some((p) => p.text === text)
-  const eligible = preset && !kb && !date
-  const canSelect = eligible && generation.available && !pending && !action.busy
+  const canSelect = !!text.trim() && generation.available && !pending && !action.busy
   function changeText(value: string) {
     setText(value)
     setModel('')
   }
   const selectionHint = !generation.available
     ? generation.reason
-    : !preset
-      ? '仅预设示例可选 DeepSeek'
-      : !eligible
-        ? '请清空出发日期，使用默认知识范围后再选择 DeepSeek'
-        : '可选择 DeepSeek 生成本轮概述'
+    : '已审核的合成资料可使用 DeepSeek'
   useEffect(() => {
     if (items.length) end.current?.scrollIntoView({ block: 'nearest' })
   }, [items.length, pending])
@@ -579,6 +575,8 @@ export default function Chat() {
           knowledge_base_ids: kb ? [kb] : undefined,
           trip_fields: date ? { departure_date: date } : undefined,
           generation_model: model || undefined,
+          reviewed_only: !!model,
+          allow_fallback: !!model && fallback,
         })
         return { sid, turn }
       },
@@ -780,8 +778,11 @@ export default function Chat() {
           </div>
           {model && (
             <div className="externalNotice" role="status">
-              仅本轮向 DeepSeek 发送合成问题、必要证据与脱敏工具结果。按量计费，预算余{' '}
-              {cny(generation.data?.remaining_cny)}。
+              仅发送本轮提炼的任务、核准的合成事实和必要模拟值。预算余 {cny(generation.data?.remaining_cny)}。
+              <label className="row consent">
+                <input type="checkbox" checked={fallback} onChange={(e) => allowFallback(e.target.checked)} />
+                超时或限流时，允许切换一次至另一个已获授权的模型
+              </label>
             </div>
           )}
         </div>

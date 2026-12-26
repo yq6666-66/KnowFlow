@@ -43,6 +43,10 @@ class Passage:
     text: str
     locator: str
     requires_review: bool = False
+    # Boundaries come from the parser, never reconstructed from a display label.
+    scope_id: str = "version"
+    scope_label: str = ""
+    export_blocked: bool = False
 
 
 def check_file(name: str, data: bytes) -> str:
@@ -116,6 +120,7 @@ def _markdown(data: bytes) -> Iterator[Passage]:
     except UnicodeError:
         raise ParseError("Markdown 需要 UTF-8 编码。") from None
     path: list[str] = []
+    section = "version"
     header = ""
     for line_no, line in enumerate(lines, 1):
         text = line.strip()
@@ -126,6 +131,7 @@ def _markdown(data: bytes) -> Iterator[Passage]:
         title = re.match(r"^(#{1,6})\s+(.+)", text)
         if title:
             path = path[: len(title[1]) - 1] + [title[2][:120]]
+            section = f"section:{line_no}"
             header = ""
             continue
         loc = f"第 {line_no} 行"
@@ -143,7 +149,12 @@ def _markdown(data: bytes) -> Iterator[Passage]:
                 text = header + "\n" + text
         else:
             header = ""
-        yield Passage(text, " / ".join([*path, loc]))
+        yield Passage(
+            text,
+            " / ".join([*path, loc]),
+            scope_id=section,
+            scope_label=" / ".join(path),
+        )
 
 
 def _docx(data: bytes) -> Iterator[Passage]:
@@ -152,6 +163,7 @@ def _docx(data: bytes) -> Iterator[Passage]:
 
     document = Document(io.BytesIO(data))
     path: list[str] = []
+    section = "version"
     para = table = 0
     for item in document.iter_inner_content():
         if isinstance(item, Table):
@@ -166,6 +178,8 @@ def _docx(data: bytes) -> Iterator[Passage]:
                     yield Passage(
                         values if row_no == 1 else header + "\n" + values,
                         " / ".join([*path, label]),
+                        scope_id=section,
+                        scope_label=" / ".join(path),
                     )
             continue
         para += 1
@@ -177,7 +191,13 @@ def _docx(data: bytes) -> Iterator[Passage]:
         )
         if heading:
             path = path[: int(heading[1]) - 1] + [text[:120]]
-        yield Passage(text, " / ".join([*path, f"第 {para} 段"]))
+            section = f"section:{para}"
+        yield Passage(
+            text,
+            " / ".join([*path, f"第 {para} 段"]),
+            scope_id=section,
+            scope_label=" / ".join(path),
+        )
 
 
 def _xlsx(data: bytes) -> Iterator[Passage]:
@@ -187,7 +207,7 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
     book = load_workbook(io.BytesIO(data), keep_links=False)
     cached = load_workbook(io.BytesIO(data), keep_links=False, data_only=True)
     try:
-        for sheet in book.worksheets:
+        for sheet_no, sheet in enumerate(book.worksheets, 1):
             if sheet.sheet_state != "visible":
                 continue
             if sheet.max_column * sheet.max_row > 120_000:
@@ -206,11 +226,13 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                 )
             }
             header = ""
+            header_blocked = False
             for row_no, row in enumerate(sheet.rows, 1):
                 if sheet.row_dimensions[row_no].hidden:
                     continue
                 values = []
                 review = False
+                formula = False
                 for col, cell in enumerate(row, 1):
                     r, c = merged.get((row_no, col), (row_no, col))
                     if c in hidden or col in hidden or sheet.row_dimensions[r].hidden:
@@ -218,6 +240,8 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                     source = sheet.cell(r, c)
                     value = source.value
                     if source.data_type == "f":
+                        # A cached formula can reference another, unapproved sheet.
+                        formula = True
                         result = cached[sheet.title].cell(r, c)
                         if result.value is None or result.data_type == "e":
                             value, review = "公式值待核实", True
@@ -232,6 +256,7 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                 text = " | ".join(values)
                 if not header and len(values) > 1:
                     header = text
+                    header_blocked = formula or review
                 locator = (
                     f"{sheet.title}!A{row_no}:{get_column_letter(len(row))}{row_no}"
                 )
@@ -239,6 +264,9 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                     header + "\n" + text if header and text != header else text,
                     locator,
                     review,
+                    f"sheet:{sheet_no}",
+                    sheet.title,
+                    formula or header_blocked,
                 )
     finally:
         book.close()
@@ -291,14 +319,33 @@ def _pdf(data: bytes) -> Iterator[Passage]:
         pdf.root_object["/OpenAction"]
     ):
         raise ParseError("文件含主动脚本，请使用静态 PDF。")
+    section = "version"
+    label = ""
+    heading = re.compile(
+        r"(?m)^(?=第[一二三四五六七八九十百零〇两\d]{1,8}[章节](?:[ \t　：:]|$))"
+    )
     for page_no, page in enumerate(pdf.pages, 1):
         content = (page.extract_text() or "").strip()
         scanned = not content and bool(page.get("/Resources"))
         if scanned:
             content = _ocr(data, page_no - 1)
         if content:
-            kind = " · OCR 待核实" if scanned else ""
-            yield Passage(content, f"第 {page_no} 页{kind}", scanned)
+            if scanned:
+                section, label = "version", ""
+                yield Passage(content, f"第 {page_no} 页 · OCR 待核实", True)
+                continue
+            for index, body in enumerate(heading.split(content)):
+                if not body.strip():
+                    continue
+                if heading.match(body):
+                    section = f"section:{page_no}:{index}"
+                    label = body.splitlines()[0][:120]
+                yield Passage(
+                    body.strip(),
+                    f"第 {page_no} 页",
+                    scope_id=section,
+                    scope_label=label,
+                )
 
 
 def _legacy(data: bytes, ext: str) -> bytes:
@@ -365,6 +412,7 @@ def parse_document(name: str, data: bytes) -> list[Passage]:
             raise ParseError("正文过长，请按章节拆分。")
         check_sensitive(text)
         check_sensitive(passage.locator)
+        check_sensitive(passage.scope_label)
         parts = list(_split(text))
         for i, part in enumerate(parts, 1):
             locator = ("转换副本 · " if legacy else "") + passage.locator
@@ -375,6 +423,9 @@ def parse_document(name: str, data: bytes) -> list[Passage]:
                     part,
                     locator,
                     passage.requires_review or (len(parts) > 1 and ext == ".xlsx"),
+                    passage.scope_id,
+                    passage.scope_label,
+                    passage.export_blocked or legacy,
                 )
             )
             if len(out) > MAX_PASSAGES:

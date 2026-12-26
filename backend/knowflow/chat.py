@@ -8,7 +8,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from . import deepseek
+from . import deepseek, reviewed
 from .agents import plan
 from .db import (
     account,
@@ -23,7 +23,7 @@ from .db import (
 )
 from .dispatcher import ACTIVE, receipt, terminal
 from .management import Mutation, Strict
-from .retrieval import fetch_chunk
+from .retrieval import fetch_chunk, today
 
 router = APIRouter()
 SIGNED_IN = Depends(current_user)
@@ -47,7 +47,7 @@ def require(row):
 def session(c, user, sid, lock=False):
     return require(
         c.execute(
-            "SELECT session_id,title,updated_at FROM sessions WHERE session_id=%s AND owner_id=%s"
+            "SELECT session_id,title,updated_at FROM sessions WHERE session_id=%s AND owner_id=%s AND updated_at>now()-interval '30 days'"
             + (" FOR UPDATE" if lock else ""),
             (sid, user),
         ).fetchone()
@@ -64,7 +64,7 @@ def sessions(user=CHAT_USER):
     with db() as c:
         return {
             "items": c.execute(
-                "SELECT session_id,title,updated_at FROM sessions WHERE owner_id=%s ORDER BY updated_at DESC",
+                "SELECT session_id,title,updated_at FROM sessions WHERE owner_id=%s AND updated_at>now()-interval '30 days' ORDER BY updated_at DESC",
                 (user,),
             ).fetchall()
         }
@@ -77,6 +77,7 @@ def start(user=CHAT_USER, body: NewSession | None = None):
         if body.request_id and (
             old := begin_op(c, user, "session", body.request_id, body.model_dump())
         ):
+            session(c, user, old["session_id"])
             return old
         result = c.execute(
             "INSERT INTO sessions(session_id,owner_id,title) VALUES(%s,%s,%s) RETURNING session_id,title,updated_at",
@@ -101,6 +102,8 @@ class Question(Mutation):
     trip_fields: Trip | None = None
     supersedes_turn_id: str | None = None
     generation_model: str | None = None
+    reviewed_only: bool = Field(default=False, strict=True)
+    allow_fallback: bool = Field(default=False, strict=True)
 
 
 @router.post("/sessions/{sid}/messages", status_code=202)
@@ -117,18 +120,25 @@ def send(sid: str, body: Question, user=CHAT_USER):
             c, user, "message", body.request_id, dict(**body.model_dump(), sid=sid)
         ):
             return old
+        if (
+            body.allow_fallback
+            and not body.reviewed_only
+            or body.reviewed_only
+            and not body.generation_model
+        ):
+            raise HTTPException(422, "请确认本轮仅使用已审核资料，并选择生成模型。")
         if body.generation_model is not None:
-            if (
-                body.generation_model not in deepseek.MODELS
-                or body.question not in deepseek.CHAT
-                or selected is not None
-                or body.trip_fields is not None
-                or body.supersedes_turn_id
-            ):
-                raise HTTPException(
-                    422, "外部模型仅接受原样选择的合成示例，不含额外字段。"
+            if body.generation_model not in deepseek.MODELS or (
+                not body.reviewed_only
+                and (
+                    body.question not in deepseek.CHAT
+                    or selected is not None
+                    or body.trip_fields is not None
+                    or body.supersedes_turn_id
                 )
-            if not deepseek.status()["enabled"]:
+            ):
+                raise HTTPException(422, "自由问答需明确选择已审核的合成资料。")
+            if not deepseek.status(body.generation_model)["enabled"]:
                 raise HTTPException(409, "本次外部生成未启用或额度不足。")
         prior = body.supersedes_turn_id
         if prior:
@@ -147,12 +157,16 @@ def send(sid: str, body: Question, user=CHAT_USER):
             raise HTTPException(409, "请先等待或停止当前轮次")
         memory = c.execute(
             """SELECT m.turn_id,m.facts,f.value purpose FROM summaries m
-            JOIN publications p ON p.turn_id=m.turn_id LEFT JOIN drafts d USING(publication_id)
+            JOIN publications p ON p.turn_id=m.turn_id
+            JOIN messages msg USING(publication_id)
+            LEFT JOIN drafts d USING(publication_id)
             LEFT JOIN draft_fields f ON f.draft_id=d.draft_id AND f.field_key='purpose'
-            WHERE m.session_id=%s""",
+            WHERE m.session_id=%s AND msg.origin='assistant'
+            AND msg.created_at>now()-interval '30 days'
+            AND (d.draft_id IS NULL OR d.edited_at>now()-interval '30 days')""",
             (sid,),
         ).fetchone()
-        if body.generation_model or (
+        if (body.generation_model and not body.reviewed_only) or (
             memory and render(c, user, memory["turn_id"])["visibility"] != "visible"
         ):
             memory = None
@@ -186,6 +200,8 @@ def send(sid: str, body: Question, user=CHAT_USER):
                     {
                         "plan": p,
                         "generation_model": body.generation_model,
+                        "reviewed_only": body.reviewed_only,
+                        "allow_fallback": body.allow_fallback,
                         "knowledge_base_ids": selected,
                         "demo": os.getenv("KF_DEMO", "1") == "1",
                         "drill": os.getenv("KF_DRILL", ""),
@@ -249,7 +265,7 @@ def citation(c, user, tid, src, when):
     ref = src["source_id"]
     if src["chunk_id"]:
         hit = fetch_chunk(c, user, src["chunk_id"], when)
-        if hit:
+        if hit and (when >= today() or fetch_chunk(c, user, src["chunk_id"])):
             return {
                 "citation_id": ref,
                 "kind": "document",
@@ -272,10 +288,11 @@ def render(c, user, tid):
     c.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
     row = require(
         c.execute(
-            """SELECT t.state,t.stage,t.revision,tr.trace_id,r.params,m.message_id,m.publication_id,m.text
+            """SELECT t.state,t.stage,t.revision,tr.trace_id,r.params,m.message_id,m.publication_id,m.text,
+       m.created_at>now()-interval '30 days' AS publication_fresh
        FROM turns t JOIN sessions s USING(session_id) JOIN turn_revisions r USING(turn_id,revision) JOIN traces tr USING(turn_id)
        LEFT JOIN messages m ON m.turn_id=t.turn_id AND m.origin='assistant'
-       WHERE t.turn_id=%s AND s.owner_id=%s""",
+       WHERE t.turn_id=%s AND s.owner_id=%s AND s.updated_at>now()-interval '30 days' """,
             (tid, user),
         ).fetchone()
     )
@@ -316,6 +333,10 @@ def render(c, user, tid):
     ).fetchall()
     visible = set()
     for claim in claims:
+        # The report amount also appears in the claim text. Expire both and
+        # its receipt together before projecting any part of the answer.
+        if claim["claim_key"] == "report" and not row["publication_fresh"]:
+            continue
         cid = claim["claim_id"]
         refs = [
             citation(c, user, tid, r, when)
@@ -345,14 +366,26 @@ def render(c, user, tid):
         out.update(state="partial", text="部分来源已不可用。")
     elif model:
         summary = c.execute(
-            """SELECT summary FROM generated_summaries JOIN deepseek_attempts USING(attempt_id)
-               WHERE publication_id=%s AND prompt_version=%s""",
-            (pid, deepseek.CHAT_VERSION),
+            """SELECT summary,model FROM generated_summaries JOIN deepseek_attempts USING(attempt_id)
+               WHERE publication_id=%s AND prompt_version=%s AND %s""",
+            (
+                pid,
+                reviewed.VERSION
+                if params.get("reviewed_only")
+                else deepseek.CHAT_VERSION,
+                row["publication_fresh"],
+            ),
         ).fetchone()
+        if not summary and not out["usage"]["attempts"] and params.get("reviewed_only"):
+            out["mode"] = "local_demo"
+            out.pop("model", None)
         if summary:
             out["generated_text"] = summary["summary"]
+            out["model"] = summary["model"]
     if d := c.execute(
-        "SELECT draft_id,draft_revision FROM drafts WHERE publication_id=%s", (pid,)
+        """SELECT draft_id,draft_revision FROM drafts
+           WHERE publication_id=%s AND edited_at>now()-interval '30 days'""",
+        (pid,),
     ).fetchone():
         fields = {
             f["field_key"]: f["value"]
@@ -376,7 +409,8 @@ def render(c, user, tid):
 def visible_message(conn, user_id, message_id):
     m = conn.execute(
         """SELECT m.* FROM messages m JOIN sessions s USING(session_id) WHERE m.message_id=%s
-        AND s.owner_id=%s AND m.publication_id IS NOT NULL""",
+        AND s.owner_id=%s AND m.publication_id IS NOT NULL
+        AND s.updated_at>now()-interval '30 days'""",
         (message_id, user_id),
     ).fetchone()
     if m and render(conn, user_id, m["turn_id"])["visibility"] == "visible":
@@ -493,6 +527,10 @@ def update(did: str, body: DraftEdit, user=CHAT_USER):
             "UPDATE drafts SET draft_revision=draft_revision+1,edited_at=now() WHERE draft_id=%s",
             (did,),
         )
+        c.execute(
+            "UPDATE sessions SET updated_at=now() WHERE session_id=(SELECT session_id FROM drafts WHERE draft_id=%s)",
+            (did,),
+        )
         audit(c, user, "draft", did)
         finish_op(c, user, "draft", body.request_id, {"draft_id": did})
         return draft(c, user, did)
@@ -506,7 +544,7 @@ def trace(ref: str, user=CHAT_USER):
         row = require(
             c.execute(
                 """SELECT tr.trace_id,tr.turn_id,tr.duration_ms,t.state status FROM traces tr
-          JOIN turns t USING(turn_id) JOIN sessions s USING(session_id) WHERE trace_id=%s AND owner_id=%s""",
+          JOIN turns t USING(turn_id) JOIN sessions s USING(session_id) WHERE trace_id=%s AND owner_id=%s AND t.created_at>now()-interval '30 days' AND s.updated_at>now()-interval '30 days' """,
                 (ref, user),
             ).fetchone()
         )
@@ -514,4 +552,12 @@ def trace(ref: str, user=CHAT_USER):
             "SELECT span_id,stage,status,duration_ms,detail FROM spans WHERE trace_id=%s ORDER BY created_at",
             (ref,),
         ).fetchall()
-        return dict(**row, spans=spans, usage=deepseek.usage(c, row["turn_id"]))
+        prompts = c.execute(
+            """SELECT v.role,v.version,v.name FROM turn_revisions r JOIN config_versions v
+          ON r.config_snapshot->>v.id=v.config_id JOIN turns t USING(turn_id,revision)
+          WHERE r.turn_id=%s AND v.kind='prompt' ORDER BY v.role""",
+            (row["turn_id"],),
+        ).fetchall()
+        return dict(
+            **row, spans=spans, prompts=prompts, usage=deepseek.usage(c, row["turn_id"])
+        )

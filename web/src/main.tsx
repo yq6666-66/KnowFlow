@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -175,6 +175,9 @@ function Workspace({
 }) {
   const location = useLocation()
   const [open, show] = useState(false)
+  const sidebar = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
   const permitted = user
     ? user.role === 'admin'
       ? [4]
@@ -192,17 +195,48 @@ function Workspace({
     document.title = page + ' · KnowFlow'
     document.querySelector('main')?.scrollTo(0, 0)
   }, [location, page])
-  useEffect(() => {
-    function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') show(false)
+  useLayoutEffect(() => {
+    const panel = sidebar.current!
+    if (!open) {
+      if (wasOpen.current && menuButton.current?.offsetWidth) menuButton.current.focus()
+      wasOpen.current = false
+      return
     }
-    window.addEventListener('keydown', onEsc)
-    return () => window.removeEventListener('keydown', onEsc)
-  }, [])
+    wasOpen.current = true
+    panel.querySelector<HTMLButtonElement>('button.menu')?.focus()
+    const narrow = window.matchMedia('(max-width: 860px)')
+    const close = () => show(false)
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') close()
+      if (e.key !== 'Tab') return
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>('a[href],button:enabled,input:enabled'),
+      ).filter((item) => item.tabIndex >= 0 && item.getClientRects().length)
+      const first = items[0]
+      const last = items.at(-1)
+      if (document.activeElement === (e.shiftKey ? first : last) || !panel.contains(document.activeElement)) {
+        e.preventDefault()
+        const next = e.shiftKey ? last : first
+        next?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    narrow.addEventListener('change', close)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      narrow.removeEventListener('change', close)
+    }
+  }, [open])
   return (
     <div className={'shell' + (open ? ' menuOpen' : '')}>
-      {open && <button aria-label="关闭菜单" className="scrim" onClick={() => show(false)} />}
-      <aside>
+      {open && <button tabIndex={-1} aria-label="关闭菜单" className="scrim" onClick={() => show(false)} />}
+      <aside
+        ref={sidebar}
+        id="workspace-navigation"
+        aria-label="工作空间导航"
+        role={open ? 'dialog' : undefined}
+        aria-modal={open || undefined}
+      >
         <div className="brand">
           <Link to={first}>
             <img src="/logo.svg" alt="KnowFlow" />
@@ -256,11 +290,13 @@ function Workspace({
           </div>
         )}
       </aside>
-      <main>
+      <main inert={open}>
         <header className="bar">
           <button
+            ref={menuButton}
             className="icon menu"
             aria-label="打开导航"
+            aria-controls="workspace-navigation"
             aria-expanded={open}
             onClick={() => show(true)}
           >

@@ -43,6 +43,7 @@ function operationFor(url: string, method: string) {
     '/jobs/:id/cancel': 'job_cancel',
     '/jobs/:id/retry': 'job_retry',
     '/versions/:id/publish': 'version_publish',
+    '/versions/:id/export-policy': 'export_policy',
     '/datasets': 'dataset',
     '/datasets/:id/versions': 'dataset_version',
     '/evaluations/runs': 'evaluation_run',

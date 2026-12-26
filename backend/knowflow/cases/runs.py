@@ -20,7 +20,7 @@ from ..retrieval import (
     today,
     visible_versions,
 )
-from . import model_eval
+from . import agent_eval, model_eval
 from .benchmark import REVISION, benchmark
 from .scoring import rank_metrics, summarize
 from .store import evaluator
@@ -232,6 +232,8 @@ def _summary(cases, observations, config=None, variant=None):
     }
     if config and "model_plan" in config:
         summary.update(model_eval.summary(observations, config, variant))
+    if config and "agent_plan" in config:
+        summary.update(agent_eval.summary(observations))
     return summary
 
 
@@ -240,6 +242,12 @@ def enqueue(
 ):
     comparison_id = uid()
     config = snapshot(conn, actor, dataset_revision)
+    if experiment == "agents":
+        config.update(
+            scope="local_agent_replay",
+            generator="extractive",
+            agent_plan=agent_eval.plan(dataset_revision, cases),
+        )
     if experiment == "models":
         config["model_plan"] = model_eval.plan(
             dataset_revision, cases, limit, confirmed
@@ -280,6 +288,12 @@ def _check(conn, config):
     if not evaluator(conn, config["actor"]):
         raise _SnapshotChanged
     current = snapshot(conn, config["actor"], config["dataset_revision"])
+    if "agent_plan" in config:
+        current.update(
+            scope="local_agent_replay",
+            generator="extractive",
+            agent_plan=agent_eval.plan(config["dataset_revision"], benchmark()),
+        )
     if plan := config.get("model_plan"):
         if plan["enabled"] and plan["prompt_version"] != model_eval.prompt_version():
             raise _SnapshotChanged
@@ -392,6 +406,67 @@ def _model_cases(rows, cases, sources):
             )
 
 
+def _agent_cases(rows, cases, sources):
+    config = rows[0]["config_snapshot"]
+    if (
+        cases != benchmark()
+        or not config.get("agent_plan")
+        or tuple(r["variant"] for r in rows) != VARIANTS["agents"]
+        or any(r["config_snapshot"] != config for r in rows)
+    ):
+        raise _SnapshotChanged
+    measured = {r["variant"]: [] for r in rows}
+    for case in cases:
+        with db() as conn:
+            _check(conn, config)
+            # Retrieve every question, including negative controls. Eligibility
+            # labels must not determine the evidence passed to either candidate.
+            start = perf_counter()
+            hits = search(
+                conn,
+                config["actor"],
+                case["question"],
+                kb_ids=config["kb_ids"],
+                limit=5,
+                mode="hybrid",
+                rerank=False,
+                as_of=date.fromisoformat(config["as_of"]),
+            )
+            elapsed = (perf_counter() - start) * 1000
+            base = _observation(case, sources.get(case["case_id"]), hits, elapsed)
+            results = {
+                r["variant"]: agent_eval.observe(
+                    case, hits, base, r["variant"], config["as_of"]
+                )
+                for r in rows
+            }
+            conn.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
+            _check(conn, config)
+            for r in rows:
+                key = r["variant"]
+                _save(conn, r, cases, case, measured[key], results[key])
+
+    with db() as conn:
+        _check(conn, config)
+        for r in rows:
+            observations = measured[r["variant"]]
+            missing = any(
+                not row.get("agent")
+                or (row["retrieval_eligible"] and row["ranking"] is None)
+                for row in observations
+            )
+            _finish(
+                conn,
+                r,
+                cases,
+                observations,
+                "unverified" if missing else "completed",
+                "部分合成证据缺失，未完成全量对照。"
+                if missing
+                else "本地抽取与模拟工具回放。未外发、未发布，不计入正式验收。",
+            )
+
+
 def execute(comparison_id):
     """One runner claims the group. A failed transaction never produces a synthetic zero."""
     try:
@@ -433,25 +508,23 @@ def _run(comparison_id):
         """,
             (rows[0]["dataset_revision"],),
         ).fetchone()["cases"]
-    unavailable = experiment == "agents"
     with db() as conn:
         _check(conn, config)
-        sources = {} if unavailable else _bind_sources(conn, config, cases)
+        sources = _bind_sources(conn, config, cases)
+    if experiment == "agents":
+        _agent_cases(rows, cases, sources)
+        return
     if experiment == "models":
         _model_cases(rows, cases, sources)
         return
     variants = [row["variant"] for row in rows]
     measured = {v: [] for v in variants}
-    no_generator = "单 Agent 与三 Agent 的独立候选对照尚未启用。"
     for case in cases:
         with db() as conn:
             _check(conn, config)
-            if unavailable:
-                results = {v: _observation(case, reason=no_generator) for v in variants}
-            else:
-                results = _measure(
-                    conn, config, case, sources.get(case["case_id"]), variants
-                )
+            results = _measure(
+                conn, config, case, sources.get(case["case_id"]), variants
+            )
             conn.execute("SELECT version FROM policy_state WHERE id=1 FOR SHARE")
             _check(conn, config)
             for row in rows:
@@ -465,9 +538,7 @@ def _run(comparison_id):
                 r["retrieval_eligible"] and r["ranking"] is None for r in results
             )
             reason = "仅限本地检索诊断。生成、工具、安全与独立复核未验证。"
-            if unavailable:
-                reason = no_generator
-            elif missing:
+            if missing:
                 reason = "存在缺证题，完整检索指标未验证。"
             elif any(r.get("degraded") for r in results):
                 reason = "重排降级，实际融合结果仅供诊断。"
@@ -476,7 +547,7 @@ def _run(comparison_id):
                 row,
                 cases,
                 results,
-                "unverified" if unavailable or missing else "completed",
+                "unverified" if missing else "completed",
                 reason,
             )
 

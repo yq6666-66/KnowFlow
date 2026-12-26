@@ -54,13 +54,20 @@ def samples():
 
 def seed(c):
     c.execute("CREATE TABLE IF NOT EXISTS fixture_versions(version text PRIMARY KEY)")
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS builtin_versions(version_id text PRIMARY KEY)"
+    )
     if c.execute(
         "INSERT INTO fixture_versions VALUES('synthetic-v1') ON CONFLICT DO NOTHING RETURNING version"
     ).fetchone():
         for kb, name, data in samples():
-            seed_document(
+            created = seed_document(
                 c, kb, name, data, "evaluator" if kb == "eval" else "maintainer"
             )
+            if created.get("status") == "active":
+                c.execute(
+                    "INSERT INTO builtin_versions VALUES(%s)", (created["version_id"],)
+                )
 
 
 def initialize():

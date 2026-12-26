@@ -1,0 +1,63 @@
+.kfExportSummary, .kfCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+}
+.kfExportSummary {
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.kfExportSummary svg {
+  color: var(--blue);
+  margin-top: 3px;
+}
+.kfScope {
+  padding: 5px 14px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.kfScope h3 {
+  margin-bottom: 5px;
+}
+.kfScope .blocked {
+  color: var(--amber);
+}
+.kfScope .approved {
+  color: var(--green);
+}
+.kfModelRule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.kfModelRule select {
+  font-size: 14px;
+  min-width: 132px;
+}
+.kfExport .kfCheck input[type='checkbox'] {
+  width: 18px;
+  flex: none;
+  margin: 4px 0;
+}
+.kfOriginal {
+  max-height: min(40dvh, 360px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  margin-top: 10px;
+  font-size: 14px;
+}
+.kfOriginal article + article {
+  margin-top: 12px;
+}

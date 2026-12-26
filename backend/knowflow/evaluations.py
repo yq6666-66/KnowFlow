@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
-from .cases import model_eval
+from .cases import agent_eval, model_eval
 from .cases.benchmark import benchmark, resolve_calls
 from .cases.runs import enqueue, execute, paired
 from .cases.scoring import normalize
@@ -121,7 +121,7 @@ def _synthetic(entries):
     for i, entry in enumerate(entries, 1):
         question = normalize(entry.question)
         if question in questions:
-            raise HTTPException(409, "题目重复或与保留集相同，请改用独立合成情境。")
+            raise HTTPException(409, "题目重复或与内置诊断集相同，请改用独立合成情境。")
         if any(
             _PRIVATE.search(x) for x in (entry.question, entry.evidence, entry.domain)
         ):
@@ -231,7 +231,7 @@ def freeze(dataset_id: str, body: Freeze, actor: Actor):
         if not row:
             invisible()
         if row["purpose"] not in {"development", "regression"}:
-            raise HTTPException(409, "内置保留集和反馈复测集禁止追加或覆盖。")
+            raise HTTPException(409, "内置诊断集和反馈复测集禁止追加或覆盖。")
         if replay := begin(conn, actor, "dataset_version", dataset_id, body):
             return replay
         result = _freeze(conn, dataset_id, _synthetic(body.cases))
@@ -245,7 +245,10 @@ def _launch(conn, actor, revision, experiment, tasks, *, limit=3, confirmed=Fals
     ).fetchone()
     if not row:
         invisible()
-    if experiment == "models" and digest(row["cases"]) != row["content_digest"]:
+    if (
+        experiment in {"models", "agents"}
+        and digest(row["cases"]) != row["content_digest"]
+    ):
         raise HTTPException(409, "冻结题集摘要不一致。")
     result = enqueue(
         conn,
@@ -345,10 +348,14 @@ def comparison(comparison_id: str, actor: Actor):
             "paired": None,
         }
         if (
-            experiment == "models"
+            experiment in {"models", "agents"}
             and len(rows) == 2
             and rows[0]["config_snapshot"] == rows[1]["config_snapshot"]
-            and (plan := rows[0]["config_snapshot"].get("model_plan"))
+            and (
+                plan := rows[0]["config_snapshot"].get(
+                    "agent_plan" if experiment == "agents" else "model_plan"
+                )
+            )
             and all(r["status"] in ("completed", "unverified") for r in rows)
         ):
             samples = [
@@ -361,7 +368,8 @@ def comparison(comparison_id: str, actor: Actor):
                 ]
                 for r in rows
             ]
-            stats = model_eval.paired(*samples, plan)
+            scorer = agent_eval if experiment == "agents" else model_eval
+            stats = scorer.paired(*samples, plan)
             result.update(paired=stats, reason=stats["reason"])
         if experiment in {"retrieval", "rerank"} and all(
             r["status"] == "completed"
@@ -476,6 +484,11 @@ def case_detail(run_id: str, case_id: str, actor: Actor):
             else:
                 hits.append({**chunk, **hit})
         item["hits"] = hits
+        if item.get("agent") and any(r.get("status") == "unavailable" for r in hits):
+            item.pop("agent")
+            item.update(
+                status="unverified", reason="原始证据已更改或不可见，隐藏历史候选。"
+            )
         if item.get("generation") and any(
             r.get("status") == "unavailable" for r in hits
         ):

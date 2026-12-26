@@ -13,6 +13,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
+from . import export_policy
 from .db import allowed, audit, begin_op, current_user, db, finish_op, uid
 from .parsing import MAX_UPLOAD, ParseError, check_file, check_sensitive, parse_document
 from .retrieval import (
@@ -101,6 +102,7 @@ def init_knowledge(conn):
             status text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
         )
     """)
+    export_policy.initialize(conn)
 
 
 def _file(key: str) -> Path:
@@ -330,8 +332,9 @@ def _write_build(conn, job, parts, profile, vectors):
         cursor.executemany(
             """
             INSERT INTO chunks
-                (chunk_id,version_id,build_id,ordinal,locator,text,requires_review,search_vector,embedding)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,
+                (chunk_id,version_id,build_id,ordinal,locator,text,requires_review,
+                 export_scope,scope_label,export_blocked,search_vector,embedding)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                 setweight(to_tsvector('simple',%s),'B') || to_tsvector('simple',%s),%s::vector)
         """,
             [
@@ -343,6 +346,9 @@ def _write_build(conn, job, parts, profile, vectors):
                     item.locator,
                     item.text,
                     item.requires_review,
+                    item.scope_id,
+                    item.scope_label,
+                    item.export_blocked,
                     " ".join(terms(job["title"] + " " + item.locator)),
                     " ".join(terms(item.text)),
                     vector_literal(vec),
@@ -708,12 +714,48 @@ def preview_version(version_id: str, user: Actor):
         job = _read_version(conn, user["user_id"], version_id)
         rows = conn.execute(
             """
-            SELECT chunk_id,ordinal,locator,text,requires_review
+            SELECT chunk_id,ordinal,locator,text,requires_review,
+                   coalesce(export_scope,'version') AS scope_id
             FROM chunks WHERE version_id=%s ORDER BY ordinal
         """,
             (version_id,),
         ).fetchall()
         return {"version_id": version_id, "filename": job["filename"], "chunks": rows}
+
+
+def _reviewable(conn, actor, version_id, *, writing=False):
+    _lock_scope(conn, exclusive=writing)
+    job = _get_job(conn, version_id=version_id, lock=writing)
+    for action in ("read", "publish", "manage"):
+        _require(conn, actor, job["kb_id"], action)
+    if job["status"] != "published":
+        _conflict("请先发布版本，再审核外发范围。")
+    return job
+
+
+@router.get("/versions/{version_id}/export-policy")
+def export_review(version_id: str, user: Actor):
+    with db() as conn:
+        job = _reviewable(conn, user["user_id"], version_id)
+        return export_policy.snapshot(conn, job)
+
+
+@router.put("/versions/{version_id}/export-policy")
+def update_export_review(version_id: str, body: export_policy.Decision, user: Actor):
+    actor, op = user["user_id"], "export_policy"
+    with db() as conn:
+        job = _reviewable(conn, actor, version_id, writing=True)
+        previous = begin_op(
+            conn,
+            actor,
+            op,
+            body.request_id,
+            {"version_id": version_id, **body.model_dump()},
+        )
+        if previous is not None:
+            return previous
+        result = export_policy.apply(conn, actor, job, body)
+        return finish_op(conn, actor, op, body.request_id, result)
 
 
 @router.get("/versions/{version_id}/download")

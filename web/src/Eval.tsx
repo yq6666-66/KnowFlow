@@ -19,7 +19,7 @@ import { cny, modelName, useGeneration } from './Generation'
 const experiments: Record<string, string> = {
   retrieval: '检索策略',
   rerank: '重排序',
-  agents: '多 Agent',
+  agents: 'Agent 隔离对照',
   models: '生成模型',
   single: '混合检索与重排',
 }
@@ -70,7 +70,7 @@ function EvaluationTabs() {
   )
 }
 function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) {
-  const hasModels = items.some((row) => row.experiment === 'models')
+  const hasModels = items.some((row) => ['models', 'agents'].includes(row.experiment))
   return (
     <div className="tableWrap">
       <table>
@@ -109,7 +109,12 @@ function Runs({ items, select }: { items: Row[]; select?: (row: Row) => void }) 
                   ? (row.summary.generated ?? '—') + ' / ' + row.summary.planned + ' 题生成'
                   : row.completed + ' / ' + row.case_count}
               </td>
-              {row.experiment === 'models' ? (
+              {row.experiment === 'agents' ? (
+                <td data-label="质量指标">
+                  初稿事实词 {row.summary?.draft_matches ?? '—'} / {row.summary?.answer_observed ?? '—'}
+                  <small>工具意图 {row.summary?.intents_matched ?? '—'} / {row.summary?.replayed ?? '—'}</small>
+                </td>
+              ) : row.experiment === 'models' ? (
                 <td data-label="质量指标">
                   事实词 {row.summary?.fact_matches ?? '—'} / {row.summary?.answer_observed ?? '—'}
                   <small>引用组 {row.summary?.citation_matches ?? '—'} / {row.summary?.planned ?? '—'}</small>
@@ -145,25 +150,29 @@ function Paired({ comparison }: { comparison: Row }) {
   const { matched, expected, delta, improved, regressed, unchanged, mean_rerank_ms, reason } =
     comparison.paired
   const models = comparison.experiment === 'models'
+  const agents = comparison.experiment === 'agents'
   return (
     <>
       <h3>
-        {models
+        {agents
+          ? '三 Agent 相对单 Agent · 初稿事实词匹配率'
+          : models
           ? 'V4 Pro 相对 Flash · 事实词完全匹配率'
           : (comparison.experiment === 'rerank' ? '重排相对混合检索' : '混合检索相对向量检索') +
             ' · Recall@5'}
       </h3>
       <Metrics
         items={[
-          [models ? '证据相同的配对题' : '配对样例', matched + ' / ' + expected],
+          [models || agents ? '证据相同的配对题' : '配对样例', matched + ' / ' + expected],
           ['平均变化', delta == null ? '—' : (delta * 100).toFixed(1) + ' 个百分点'],
           ['改善 / 不变 / 下降', improved + ' / ' + unchanged + ' / ' + regressed],
-          models
+          models || agents
             ? ['可比较事实词的题数', comparison.paired.answer_pairs ?? '—']
             : ['平均重排耗时', duration(mean_rerank_ms)],
         ]}
       />
       {models && <small>仅对两侧都有结果的可答题计算差值。事实词匹配仅作诊断，正式结论需要独立复核。</small>}
+      {agents && <small>两侧共用前五条证据和模拟业务记录，只对比初稿。进入三 Agent 结果查看审核、修订和留空情况。</small>}
       {reason && reason !== comparison.reason && <Note warn>{reason}</Note>}
     </>
   )
@@ -184,12 +193,13 @@ export function Compare() {
   const modelReady = generation.available && generation.models.length === 2
   const validCount = Number.isInteger(Number(caseCount)) && Number(caseCount) >= 1 && Number(caseCount) <= 26
   const eligible = (datasets.data?.items || []).filter((d) =>
-    external ? d.dataset_revision === 'kf-core-v1' : !!d.dataset_revision,
+    external || experiment === 'agents' ? d.dataset_revision === 'kf-core-v1' : !!d.dataset_revision,
   )
   const [page, setPage] = useState(0)
   const action = useAction()
   const busy = comparison.data?.runs?.some(ongoing)
   useEffect(() => {
+    if (comparison.data?.experiment === 'agents' && !busy) runs.reload()
     if (comparison.data?.experiment === 'models' && !busy) {
       generation.reload()
       runs.reload()
@@ -305,7 +315,7 @@ export function Compare() {
         ) : (
           <small>
             {experiment === 'agents'
-              ? '多 Agent 对照尚未验证，本次只登记运行。'
+              ? '仅用内置诊断题，本地抽取初稿并模拟工具回执。不会发送给模型、执行真实工具或发布到会话。'
               : '本地检索实验只统计实际运行的指标。缺少验证结果的指标显示为 —。'}
           </small>
         )}
@@ -548,7 +558,14 @@ export function Results() {
           {run.reason && <Note warn>{run.reason}</Note>}
           <Metrics
             items={
-              run.experiment === 'models' && summary?.planned != null
+              run.experiment === 'agents' && summary?.replayed != null
+                ? [
+                    ['已回放 / 题数', summary.replayed + ' / ' + run.case_count],
+                    ['工具意图匹配', summary.intents_matched + ' / ' + summary.replayed],
+                    ['初稿事实词匹配', summary.draft_matches + ' / ' + summary.answer_observed],
+                    ['回放 P95 耗时', duration(summary.p95_ms)],
+                  ]
+                : run.experiment === 'models' && summary?.planned != null
                 ? [
                     ['生成成功 / 计划题数', (summary.generated ?? '—') + ' / ' + summary.planned],
                     [
@@ -569,6 +586,14 @@ export function Results() {
           <div className="grid2">
             <section className="panel stack">
               <h2>质量指标</h2>
+              {run.experiment === 'agents' && summary?.replayed != null && (
+                <small>
+                  本地回放仅检查工具意图与事实短语，不验证真实调用或回答正确率。
+                  {run.variant === 'three_agents' &&
+                    '审核后短语匹配 ' + summary.candidate_matches + ' / ' + summary.answer_observed +
+                    '，退回修订 ' + summary.revisions + ' 次，整题拦截 ' + (summary.reviews?.withheld ?? 0) + ' 次。'}
+                </small>
+              )}
               {run.experiment === 'models' && (
                 <small>自动匹配用于诊断。未选择、生成失败或缺少人工复核的指标保留未验证状态。</small>
               )}
@@ -624,7 +649,7 @@ export function Results() {
                   <h3>证据覆盖</h3>
                   <p>
                     已测 {summary.retrieval_measured} 题，前五集齐全部证据组的有 {summary.complete_groups}{' '}
-                    题。{run.experiment === 'models' ? '生成' : '检索'}耗时统计覆盖 {summary.timed} 题。
+                    题。{run.experiment === 'models' ? '生成' : run.experiment === 'agents' ? '检索与本地回放' : '检索'}耗时统计覆盖 {summary.timed} 题。
                   </p>
                 </>
               )}
@@ -748,6 +773,36 @@ export function Review() {
               <blockquote key={i}>{v}</blockquote>
             ))}
           </section>
+          {row.agent && (
+            <section className="panel stack">
+              <h2>{row.agent.review ? '三 Agent' : '单 Agent'} · 隔离候选</h2>
+              <small>本地抽取与模拟工具回放，未写入员工会话。未标注的事实词不参与计分。</small>
+              <h3>初稿 · {row.agent.draft_ref || '无文档引用'}</h3>
+              <blockquote className="pre">{row.agent.draft || '无初稿内容'}</blockquote>
+              <Metrics items={[
+                ['工具决策', ({ call: '调用', skip: '跳过', reject: '拒绝' } as Row)[row.agent.action]],
+                ['意图与参数', row.intent_match ? '匹配' : '偏差'],
+                ['初稿事实词', row.draft_match == null ? '不计分' : row.draft_match ? '匹配' : '缺失'],
+                ['检索 / 回放', duration(row.retrieval_ms) + ' / ' + duration(row.agent_ms)],
+              ]} />
+              {row.agent.proposed_calls.map((call: Row, i: number) => (
+                <small key={i}>{call.name} · 本人 · {JSON.stringify(call.arguments)}</small>
+              ))}
+              {row.agent.review && (
+                <>
+                  <h3>审核后 · {row.agent.ref || '无文档引用'}</h3>
+                  <p className="pre">{row.agent.candidate || '未保留候选内容'}</p>
+                  <small>
+                    {({ accepted: '保留初稿', filtered: '过滤后保留', withheld: '未通过' } as Row)[row.agent.review]}
+                    {' · 修订 ' + row.agent.revisions + ' 次 '}
+                    {row.agent.issues.map((issue: string) => ({
+                      version: '版本不符', grade: '等级不符', conflict: '条款冲突待核', source: '证据无效', tool: '回执不符',
+                    } as Row)[issue]).join('、')}
+                  </small>
+                </>
+              )}
+            </section>
+          )}
           {row.generation && (
             <section className="panel stack">
               <div className="between">
@@ -1001,6 +1056,17 @@ export function Trace() {
             ]}
           />
           <TraceGraph spans={trace.spans} />
+          {!!trace.prompts?.length && (
+            <section className="panel stack">
+              <h2>本轮提示词快照</h2>
+              <div className="actions">
+                {trace.prompts.map((item: Row) => (
+                  <span className="scope" key={item.role}>{item.name} · v{item.version}</span>
+                ))}
+              </div>
+              <small>快照记录本轮配置。实际是否外发及调用的模型见调用明细。</small>
+            </section>
+          )}
           {!!trace.usage?.attempts?.length && (
             <section className="panel stack">
               <h2>模型调用明细</h2>

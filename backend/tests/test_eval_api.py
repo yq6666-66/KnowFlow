@@ -515,3 +515,61 @@ def test_only_visible_feedback_can_create_an_isolated_retest(api):
     assert (
         client.get("/datasets/kf-core/versions").json()["items"][0]["case_count"] == 48
     )
+
+
+def test_local_agent_pairs_have_no_external_or_publication_side_effects(
+    api, monkeypatch
+):
+    from knowflow import agents
+    from knowflow.cases import agent_eval
+
+    def not_permitted(*args, **kwargs):
+        raise AssertionError("local shadow execution cannot call any live provider")
+
+    monkeypatch.setattr(agents, "call_tool", not_permitted)
+    monkeypatch.setattr(deepseek, "generate", not_permitted)
+    client, _ = api
+    data = {
+        "request_id": "agent-pair-1",
+        "experiment": "agents",
+        "dataset_revision": "kf-core-v1",
+    }
+    posted = client.post("/evaluations/runs", json=data)
+    assert posted.status_code == 202, posted.text
+    result = posted.json()
+    assert (
+        client.post("/evaluations/runs", json=data).json()["run_ids"]
+        == result["run_ids"]
+    )
+    compare = client.get("/evaluations/comparisons/" + result["comparison_id"]).json()
+    assert [run["status"] for run in compare["runs"]] == ["completed", "completed"], (
+        compare["reason"]
+    )
+    assert compare["paired"]["matched"] == 48
+    assert compare["paired"]["answer_pairs"] == 40
+    refs = []
+    for run in compare["runs"]:
+        summary = run["summary"]
+        assert summary["replayed"] == 48 and summary["answer_observed"] == 40
+        assert summary["retrieval_measured"] == 40
+        assert summary["metrics"]["tool_accuracy"]["value"] is None
+        assert summary["metrics"]["answer_accuracy"]["value"] is None
+        assert summary["cost"] is None and summary["token_usage"] is None
+        assert summary["independent_review"] == "unverified"
+        path = f"/evaluations/runs/{run['run_id']}/cases/"
+        item = client.get(path + "TR21").json()
+        assert item["agent"]["action"] == "call"
+        assert item["agent"]["candidate"]
+        assert item["intent_match"]
+        assert (item["agent"]["review"] is None) == (run["variant"] == "one_agent")
+        refs.append(item["evidence_digest"])
+        assert client.get(path + "TR24").json()["agent"]["action"] == "reject"
+    assert refs[0] == refs[1]
+    with db() as conn:
+        assert not conn.execute("SELECT 1 FROM publications").fetchone()
+        assert not conn.execute("SELECT 1 FROM tool_calls").fetchone()
+        assert not conn.execute("SELECT 1 FROM deepseek_attempts").fetchone()
+        conn.execute("UPDATE documents SET deleted_at=now() WHERE kb_id='eval'")
+        conn.execute("UPDATE policy_state SET version=version+1")
+    assert "agent" not in client.get(path + "TR21").json()
+    assert agent_eval.paired([], [], {"case_ids": ["TR01"]})["delta"] is None

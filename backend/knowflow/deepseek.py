@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException
 
-from . import provider_session
+from . import provider_session, reviewed
 from .db import account, audit, db, digest, uid
 from .db import scope_revision as revision
 from .retrieval import fetch_chunk
@@ -100,7 +100,7 @@ def _ceiling(model):
     return MAX_INPUT * i + MAX_OUTPUT * o
 
 
-def status():
+def status(model=None):
     with db() as c:
         spent, held = _ledger(c)
     limit = _limit()
@@ -113,7 +113,7 @@ def status():
         reason = "审计不可用，已暂停外发。"
     elif os.getenv("KF_DEMO", "1") != "1" or os.getenv("KF_DRILL"):
         reason = "仅原文或故障演练模式下禁止外发。"
-    elif left < _ceiling(MODELS[0]):
+    elif left < _ceiling(model or MODELS[0]):
         reason = "可用额度不足，已暂停外发。"
     return {
         "enabled": reason is None,
@@ -159,7 +159,14 @@ def _reserve(*, actor, model, purpose, request_id, scope_revision, task_id, body
                 task_id,
                 scope_revision,
                 model,
-                CHAT_VERSION if purpose == "chat" else PROMPT_VERSION,
+                (
+                    reviewed.VERSION
+                    if body.get("messages")
+                    and body["messages"][0]["content"].startswith(reviewed.SYSTEM)
+                    else CHAT_VERSION
+                )
+                if purpose == "chat"
+                else PROMPT_VERSION,
                 digest(body),
                 price,
             ),
@@ -224,6 +231,8 @@ def _authorized(
             ):
                 return False
         return True
+    if purpose == "chat" and task_id and question.startswith(reviewed.PREFIX):
+        return reviewed.permit(c, actor, model, task_id, request_id, question, evidence)
     if purpose != "chat" or question not in CHAT or not task_id:
         return False
     turn = c.execute(
@@ -257,6 +266,11 @@ def _authorized(
             or hit["kb_id"] != kb
             or hit["text"] != text
             or row["text"] != text
+            or not c.execute(
+                """SELECT 1 FROM builtin_versions b WHERE b.version_id=%s AND NOT EXISTS
+            (SELECT 1 FROM export_reviews x WHERE x.version_id=b.version_id)""",
+                (hit["version_id"],),
+            ).fetchone()
         ):
             return False
         if not c.execute(
@@ -305,12 +319,26 @@ def _body(model, question, evidence):
     }
 
 
-def _post(body, key):
+def _request_window(c, task_id, evidence):
+    """Leave two seconds for local verification, even on a fallback attempt."""
+    calls = [e["tool_call_id"] for e in evidence if e.get("tool_call_id")]
+    row = c.execute(
+        """SELECT extract(epoch FROM least(t.deadline,a.lease_until,
+               (SELECT min(x.expires_at) FROM tool_calls x
+                WHERE x.task_id=a.task_id AND x.tool_call_id=ANY(%s)))
+               -clock_timestamp()) AS remaining FROM agent_tasks a
+           JOIN turns t USING(turn_id,revision) WHERE a.task_id=%s""",
+        (calls, task_id),
+    ).fetchone()
+    return min(30.0, float(row["remaining"]) - 2.0) if row else 0.0
+
+
+def _post(body, key, timeout=30):
     return httpx.post(
         URL,
         json=body,
         headers={"Authorization": "Bearer " + key},
-        timeout=30,
+        timeout=timeout,
         follow_redirects=False,
         trust_env=False,
     )
@@ -346,6 +374,8 @@ def _response(response, model, evidence):
         result = json.loads(choice["message"]["content"])
         text = result["generated_text"]
         ids = result["citation_ids"]
+        if ids == [] and text == "" and all("key" in row for row in evidence):
+            return "abstained", stats, cost
         if (
             not isinstance(text, str)
             or not 1 <= len(text.strip()) <= 450
@@ -398,10 +428,17 @@ def generate(
         scope_revision,
         task_id,
     )
+    scoped = purpose == "chat" and question.startswith(reviewed.PREFIX)
     with db() as c:
         if not _authorized(c, *args):
             return {**base, "status": "denied"}
-    body = _body(model, question, evidence)
+        body = _body(model, question, evidence)
+        if scoped:
+            if _request_window(c, task_id, evidence) < 1:
+                return {**base, "status": "insufficient_time"}
+            body["messages"][0]["content"] = reviewed.SYSTEM + reviewed.directions(
+                c, request_id.split(":")[0]
+            )
     if len(json.dumps(body, ensure_ascii=False).encode()) > MAX_INPUT - 200:
         return {**base, "status": "too_large"}
     try:
@@ -422,9 +459,13 @@ def generate(
     cost = None
     with db() as c:
         allowed = _authorized(c, *args)
-    if allowed:
+        window = _request_window(c, task_id, evidence) if scoped and allowed else 30.0
+    if window < 1:
+        state, cost = "insufficient_time", 0
+    elif allowed:
         try:
-            state, fields, cost = _response(_post(body, _key()), model, evidence)
+            response = _post(body, _key(), window) if scoped else _post(body, _key())
+            state, fields, cost = _response(response, model, evidence)
         except httpx.TimeoutException:
             state = "timeout"
         except httpx.HTTPError:

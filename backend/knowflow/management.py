@@ -106,6 +106,13 @@ def health():
     }
 
 
+@router.get("/operations/health")
+def operations_health(actor=ADMIN_USER):
+    from .operations import health_summary
+
+    return health_summary()
+
+
 @router.get("/generation/status")
 def generation_status(user=SIGNED_IN):
     from .deepseek import status

@@ -74,7 +74,7 @@ export function GenerationService() {
           <div>
             <p>
               {generation.available
-                ? '问答默认在本地运行。选择外部模型后，仅发送预设问题、必要证据与脱敏工具结果。'
+                ? '问答默认在本地运行。选择外部模型后，仅发送提炼后的任务、已审核的合成事实和必要模拟值。'
                 : generation.reason}
             </p>
             <small>
