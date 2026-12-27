@@ -2,6 +2,18 @@
 
 相对 /api/v1，Cookie 身份。写请求带 request_id，GET /requests/{request_id}?operation=… 核实。GET /auth/accounts 返回 {items:[{user_id,name,role}]}，POST /auth/login {user_id}、GET /me 返回 {user_id,name,role,scope_revision,permissions:string[]}。仅本机合成账号。GET /access/scope 返回 {scope_revision}。GET /health 返回 {status,models,generation}。
 
+## KF-009 至 KF-013　规划与清理
+
+消息接口新增可选布尔字段 `model_planning`，缺省为 false。启用时须同时指定 `generation_model` 和 `reviewed_only:true`，否则返回 422。规划只在首轮满足外发条件时尝试。其失败不触发备用规划。启用该选项最多增加一次模型请求，按实际用量计入本轮费用。
+
+`GET /traces/{id}` 返回的 `plans` 按修订轮次给出 `revision` 及 `decision`。其中 `mode` 取 local 或 model，`steps` 含 goal、action，`reason` 记录回退缘由，`repair` 标记重新生成的字段。用量尝试中的 `prompt_version=flow-plan-v1` 代表任务规划。计划不能作为工具成功凭证。
+
+1. `GET /knowledge-bases/{kb_id}/jobs` 按权限返回导入和清理任务。清理任务 `stage=cleanup`。使用 `GET /jobs/{job_id}` 核对 `local_status`、`attempt`、`revision`、`can_retry` 和 `receipts`。
+2. 本地清理失败且仍有删除权限时，向 `POST /jobs/{job_id}/retry` 发送 `request_id`、`expected_attempt` 和 `expected_revision`。网络异常先用 `GET /requests/{request_id}?operation=job_retry` 核对。撤权后原回执也按当前删除权判断。
+3. 管理员通过 `GET /retention/preview` 查看各类对象的时限和候选数量。预演不写入删除任务，`due=null` 表示缺少可核查清单。
+
+[新题集](docs/正式评测.md)及[双模型盲评](docs/KF-009-双模型盲评.md)使用本地命令行，未向演示账号开放正式题、答案和密钥接口。
+
 ## KF-003 至 KF-005　受控生成和文档审批
 
 1. 维护者以当前权限请求 `GET /versions/{version_id}/export-policy`。返回 `revision`、`active`、`legacy`、`reviewed_by`、`reviewed_at`、`rules` 和 `scopes`。每个范围的 `id` 由服务器分配，`kind` 为 version、section 或 sheet。使用返回的范围标识，不能以相同标题推定不同版本等价。旧版无细分边界时，仅在明确核对全部合成内容后批准整个版本，或重新导入以获得细粒度范围。
