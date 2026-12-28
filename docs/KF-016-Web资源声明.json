@@ -1,0 +1,26 @@
+{
+  "revision": "ab472f51ce97b96da8b01582e7a0eae014b76813",
+  "svgAuthorization": {
+    "confirmedOn": "2026-12-28",
+    "source": "KF-016 项目用户在本次会话中明确确认",
+    "statement": "我确认这 8 个文件均为本项目自制、我有权授权，允许随 KnowFlow 应用分发",
+    "scope": "仅随 KnowFlow 应用分发",
+    "sourceDirectory": "web/public",
+    "sha256": {
+      "logo.svg": "b0573e49d910fc28fd1407c316624adb37f4278ff68dbd96c2d6d630b60f4220",
+      "mark.svg": "f9f8b64d760a8a224ff045cc8b488a5207cc36f34a321a232157b6c15def9c05",
+      "section-0.svg": "92feba42146539037e3f46dfb907a689c80f65714b56864fac943eadb9bb9073",
+      "section-1.svg": "33c171350d00069429252da9c64bad9acf8466c6b2a53feba60217695965b637",
+      "section-2.svg": "b98b3da01b56f73d51bcb328ef1a54e60f4e1085bbbc3aef927d887488dbf944",
+      "section-3.svg": "492e6e1c1c5e639aa6d13e3899696d611268686a0db39cb2cdc6a8bc769e495a",
+      "section-4.svg": "93a3d6c957a6baba5a0791fe4f8da8cd8295ba3b037ef4039e25642ecd195e6a",
+      "wave.svg": "d9763326e401cddea58b3dff98402ab388d96e2d7cd8854687cd9cc0bb27f58a"
+    }
+  },
+  "otherBuildFilesSha256": {
+    "index.html": "9dad63f34528165fe8f87a5fc613d3b16b0fefe4d02bde5e4388e4c57c28be95",
+    "assets/index-CkfpRPlK.js": "10eeaf1aa7615f52eae684eb1ebb89314f0a87d1f8256d8bf05a0a1664a8620d",
+    "assets/index-DwkltOiq.css": "2f25dd33245bfcf2ed34d5ceb6759e68a17f1bd0f08a124848801fdb73b99c61",
+    "THIRD-PARTY-NOTICES.txt": "f87ccb70397f45612b04b51f70ec291d93529dccf8c58e99b5fb0cfd2f7c3a2d"
+  }
+}

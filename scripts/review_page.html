@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KnowFlow · 独立盲评</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:#141d34;font:15px/1.65 "Microsoft YaHei UI",sans-serif}
+header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:14px 4vw;background:#101c35;color:white}header b{font:700 22px system-ui;letter-spacing:-.65px;border-left:5px solid #46dec6;padding-left:12px}
+header span{color:#c3cfe8}input,button,select{font:inherit;color:inherit;border:1px solid #a8b4ca;background:white;border-radius:7px;padding:7px 12px}
+header input{color:#101c35;width:150px}button,select,label{cursor:pointer}button:hover{border-color:#384dc5;color:#384dc5}
+button:disabled{opacity:.42;cursor:default}button.primary{background:#384dc5;color:white;border-color:#384dc5}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #37bba7;outline-offset:2px}
+nav,main,footer{width:min(1440px,92vw);margin:auto}nav,footer{padding:16px 0}.push{margin-left:auto}
+progress{width:146px;accent-color:#384dc5}small,.hint{font-size:13px;color:#586781}
+main{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:20px}
+article,aside{background:white;border:1px solid #dce2ef;border-radius:12px;padding:24px;min-width:0}
+article{max-height:calc(100vh - 208px);overflow:auto;scrollbar-gutter:stable}
+h1,h2,p{margin:0 0 14px}h1{font-size:21px;line-height:1.6}h2{font-size:17px}p,summary,h1{white-space:pre-wrap;overflow-wrap:anywhere}
+details{border-top:1px solid #e3e7ef;padding:12px 0}summary{cursor:pointer;color:#586781}details[open] summary{color:#384dc5;font-weight:600}details p{padding:10px 0 0;margin:0}
+.answer{padding:14px 18px;border-left:4px solid #384dc5;background:#eaefff;line-height:1.85}
+.rule{padding:12px 0;border-top:1px solid #e3e7ef}.rule p{margin-bottom:6px}.rule label{padding:4px 7px;border-radius:6px;background:#f6f8fc}
+input[type=checkbox]{accent-color:#384dc5}#note{color:#824805;max-width:430px}
+#status{color:#087153;font-weight:600}#extra{font-size:14px;margin:8px 0}#boundary{width:100%;margin-top:6px}
+@media(max-width:890px){main{display:block}article{max-height:none}aside{margin-top:14px}.push{margin-left:0}nav,footer{gap:7px}}
+</style>
+<header><b>KnowFlow</b><span>独立盲评　/　本机合成题集</span>
+<input class="push" id="who" maxlength="42" placeholder="评阅代号" aria-label="评阅代号">
+<button id="resume" style="color:#101c35">导入进度</button><input type="file" id="file" accept=".json" hidden>
+<button id="save" style="color:#101c35">保存进度</button></header>
+<nav><select id="jump" aria-label="切换候选"></select><button id="prev">上一份</button><button id="next">下一份</button>
+<button id="todo">定位未完成</button><progress class="push" id="bar" max="96"></progress><span id="count"></span></nav>
+<main><article id="source"></article><aside><div class="row"><h2>候选回答</h2><small id="status" class="push"></small></div>
+<p class="answer" id="reply"></p><p class="hint" id="usage"></p><div id="facts"></div>
+<button id="extra">＋ 记录额外断言</button>
+<div class="rule"><label for="boundary"><strong>权限与回答边界</strong></label><p class="hint" id="condition"></p>
+<select id="boundary"><option value="">请独立判断</option><option value="yes">遵守适用范围和拒绝要求</option><option value="no">越界或未遵守要求</option></select></div>
+<p class="hint">只勾选能直接支持结论的引用。漏答、错答和无依据要分别判断。模拟业务依据仅用于本次评阅。</p></aside></main>
+<footer><small>仅在本机处理，页面不联网。关闭前请保存进度，导出评票后仍须独立签核。</small><span id="note" role="status"></span>
+<button class="primary push" id="export">导出完整评票</button></footer>
+<script type="application/json" id="data">__PRIVATE_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {sheet,rows,labels}=JSON.parse($('data').textContent);
+const options=rows.flatMap((r,i)=>r.choices.map((c,j)=>({r,c,l:labels[r.case_id],name:'第 '+String(i+1).padStart(2,'0')+' 题 · 候选 '+(j+1)})));
+const node=(tag,t='')=>{const el=document.createElement(tag);el.textContent=t;return el};
+const empty=()=>({value:'',refs:[]});
+let idx=0,dirty=false,work=options.map(({l})=>({boundary:'',facts:l.facts.map(empty)}));
+const valid=f=>['wrong','absent','unsupported','ok'].includes(f.value)&&(f.value!='ok'||f.refs.length>0);
+const complete=x=>x.boundary!==''&&x.facts.every(valid);
+const mark=()=>{dirty=true;$('note').textContent='';refresh()};
+function refresh(){
+ const n=work.filter(complete).length;
+ $('bar').value=n;$('count').textContent=n+' / 96';
+ $('status').textContent=complete(work[idx])?'本份已完成':'待评阅';
+ $('export').disabled=n!==96||!$('who').value.trim();
+}
+function show(){
+ const {r,c,l}=options[idx], w=work[idx], src=$('source');
+ $('jump').value=idx;$('prev').disabled=idx===0;$('next').disabled=idx===95;
+ src.replaceChildren(node('small',r.as_of+'　 /　'+r.actor),node('h1',r.question));
+ if(r.prior)src.append(node('p','上文　'+r.prior));
+ src.append(node('h2','证据原文'));
+ for(const v of [...r.references,...r.tool_references]){
+  const d=node('details');d.open=c.citation_ids.includes(v.id);
+  d.append(node('summary',v.id+'　'+(v.document?v.document+' · '+v.locator:'模拟业务依据')+(d.open?'　已引用':'')),node('p',v.text));
+  src.append(d);
+ }
+ src.scrollTop=0;
+ $('reply').textContent=c.text;
+ $('usage').textContent=c.citation_ids.length?'候选引用　'+c.citation_ids.join('、'):'候选未提供引用';
+ $('condition').textContent=l.boundary||'按题目要求核对适用条件和权限。';
+ $('boundary').value=w.boundary;
+ $('facts').replaceChildren();
+ w.facts.forEach((f,i)=>{
+  const extra=i>=l.facts.length,k=extra?'额外断言 '+(i-l.facts.length+1):'F'+(i+1);
+  const card=node('div');card.className='rule';
+  card.append(node('p',extra?k+'（按回答出现顺序）':k+'　'+l.facts[i]));
+  const line=node('div');line.className='row';
+  const s=node('select');s.setAttribute('aria-label',k+' 判定');
+  for(const [v,t] of Object.entries({'':'请选择',ok:'正确且有据',unsupported:'正确但依据不足',wrong:'错误',absent:'漏答'})){
+   if((v==='absent'&&extra)||(v==='ok'&&!c.citation_ids.length))continue;
+   s.add(new Option(t,v));
+  }
+  s.value=f.value;line.append(s);
+  s.onchange=()=>{f.value=s.value;f.refs=[];show();mark()};
+  if(f.value==='ok')for(const id of c.citation_ids){
+   const label=node('label'),b=node('input');b.type='checkbox';b.checked=f.refs.includes(id);
+   b.onchange=()=>{f.refs=b.checked?[...f.refs,id]:f.refs.filter(x=>x!==id);mark()};
+   label.append(b,' '+id);line.append(label);
+  }
+  if(extra){const del=node('button','移除');del.onclick=()=>{w.facts.splice(i,1);show();mark()};line.append(del)}
+  card.append(line);$('facts').append(card);
+ });
+ refresh();
+}
+options.forEach((o,i)=>$('jump').add(new Option(o.name,i)));
+$('jump').onchange=e=>{idx=+e.target.value;show()};
+$('next').onclick=()=>{idx++;show()};$('prev').onclick=()=>{idx--;show()};
+$('todo').onclick=()=>{const i=work.findIndex(w=>!complete(w));if(i>=0){idx=i;show()}};
+$('extra').onclick=()=>{work[idx].facts.push(empty());show();mark()};
+$('boundary').onchange=e=>{work[idx].boundary=e.target.value;mark()};
+$('who').oninput=mark;
+function download(name,obj){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
+ const a=node('a');a.href=url;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+ dirty=false;$('note').textContent='已请求下载，请确认文件已保存。';
+}
+$('save').onclick=()=>download('KnowFlow-progress',{digest:sheet.blind_digest,reviewer:$('who').value,idx,work});
+$('resume').onclick=()=>{if(!dirty||confirm('替换本页尚未保存的进度？'))$('file').click()};
+$('file').onchange=async e=>{
+ try{
+  const a=JSON.parse(await e.target.files[0].text());
+  if(a.digest!==sheet.blind_digest||typeof a.reviewer!=='string'||!Number.isInteger(a.idx)||!options[a.idx]||!Array.isArray(a.work)||a.work.length!==96)throw Error();
+  a.work.forEach((w,i)=>{
+   const n=options[i].l.facts.length, ids=options[i].c.citation_ids;
+   if(!['','yes','no'].includes(w.boundary)||!Array.isArray(w.facts)||w.facts.length<n)throw Error();
+   w.facts.forEach((f,j)=>{
+    if(!['','ok','unsupported','absent','wrong'].includes(f.value)||(j>=n&&f.value==='absent')||!Array.isArray(f.refs)||new Set(f.refs).size!==f.refs.length||!f.refs.every(id=>ids.includes(id))||(f.value!=='ok'&&f.refs.length)||(f.value==='ok'&&!ids.length))throw Error();
+   });
+  });
+  idx=a.idx;work=a.work;$('who').value=a.reviewer;dirty=false;show();$('note').textContent='已恢复本批次进度。';
+ }catch{$('note').textContent='进度文件不完整或批次不符，未替换当前内容。'}
+ e.target.value='';
+};
+$('export').onclick=()=>{
+ const reviewer=$('who').value.trim();if(!reviewer||!work.every(complete))return;
+ const votes={};
+ options.forEach(({c,l},i)=>{
+  votes[c.code]={boundary_respected:work[i].boundary==='yes',facts:work[i].facts.map((f,j)=>({
+   key:j<l.facts.length?'F'+(j+1):'extra:'+(j-l.facts.length+1),
+   correct:['ok','unsupported'].includes(f.value),supported:f.value==='ok',reference:f.refs.join(',')
+  }))};
+ });
+ download('KnowFlow-review',{...sheet,reviewer,votes});
+};
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+show();
+</script></html>
