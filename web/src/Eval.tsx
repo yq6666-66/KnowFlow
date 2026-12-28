@@ -1034,7 +1034,7 @@ function TraceGraph({ spans }: { spans: Row[] }) {
   )
 }
 const planFields: Record<string, string> = {
-  limit: '住宿限额', notice: '差旅申请时限', grade: '本人等级', report: '差旅汇总',
+  limit: '住宿限额', notice: '差旅申请时限', grade: '本人等级', grade_rule: '等级适用条款', report: '差旅汇总',
   policy: '年假制度', balance: '年假余额', ticket: '历史工单', excerpt: '资料查阅',
 }
 const planActions: Record<string, string> = {

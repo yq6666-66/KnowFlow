@@ -7,7 +7,13 @@ from decimal import Decimal
 
 def cells(row):
     """Only accept one labeled XLSX row under its own header, in any column order."""
-    if row["requires_review"] or row.get("kb_id") in {"it", "hr", "eval"}:
+    if row.get("kb_id") not in {"it", "hr", "eval"}:
+        return sheet_cells(row)
+
+
+def sheet_cells(row):
+    """Read coordinates only. Each use must still validate its own domain."""
+    if row.get("requires_review", True) or row.get("kb_id") == "eval":
         return
     if row.get("filename") and not row["filename"].lower().endswith((".xlsx", ".xls")):
         return

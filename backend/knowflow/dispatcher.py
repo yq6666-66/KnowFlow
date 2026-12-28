@@ -378,7 +378,16 @@ def dispatch(t, repair=None):
     if repair:
         # Rebuild only rejected fields. All retained claims still undergo live review.
         p = dict(p)
-        for k in ("notice", "limit", "grade", "policy", "leave", "report", "ticket"):
+        for k in (
+            "notice",
+            "limit",
+            "grade",
+            "grade_rule",
+            "policy",
+            "leave",
+            "report",
+            "ticket",
+        ):
             if ("balance" if k == "leave" else k) not in repair["keys"]:
                 p[k] = False
     task = start_task(t, "retrieval")

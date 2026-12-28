@@ -9,6 +9,7 @@ from .db import digest
 
 TOOLS = {
     "limit": "get_my_travel_grade",
+    "grade_rule": "get_my_travel_grade",
     "grade": "get_my_travel_grade",
     "balance": "get_my_leave_balance",
     "report": "summarize_travel",
@@ -16,7 +17,7 @@ TOOLS = {
 
 
 def needs_document(key):
-    return key == "limit" or key not in TOOLS
+    return key in ("limit", "grade_rule") or key not in TOOLS
 
 
 def _number(value):
@@ -115,10 +116,12 @@ def verify_tool(p, candidate, receipt, today):
     if key == "report":
         return _report(p, candidate, data)
     if key == "balance":
+        from .leave import balance_text
+
         return (
             _number(data["balance"])
             and data["unit"] == "天"
-            and candidate["text"] == _tool_text(key, data)
+            and candidate["text"] == balance_text(p["question"], data)
         )
     when = date.fromisoformat(data["as_of"])
     return bool(
@@ -126,7 +129,7 @@ def verify_tool(p, candidate, receipt, today):
         and date.fromisoformat(data["valid_from"]) <= when
         and (data["valid_to"] is None or when < date.fromisoformat(data["valid_to"]))
         and (
-            key == "limit"
+            key in ("limit", "grade_rule")
             or candidate["text"] == f"本人差旅等级为 {data['grade']} 级。"
         )
     )
@@ -134,7 +137,7 @@ def verify_tool(p, candidate, receipt, today):
 
 def _tool_text(key, data):
     """Only project reviewed facts. Never retain the raw tool payload."""
-    if key in ("limit", "grade"):
+    if key in ("limit", "grade", "grade_rule"):
         return f"{data['as_of']} 适用的本人差旅等级为 {data['grade']} 级。"
     if key == "balance":
         return f"截至 {data['as_of']}，本人年假余额为 {data['balance']} 天。"

@@ -4,7 +4,7 @@ from datetime import date
 
 from psycopg.types.json import Jsonb
 
-from . import agents
+from . import agents, passages
 from .db import account, db, digest
 from .export_policy import eligible
 from .retrieval import fetch_chunk
@@ -24,14 +24,23 @@ LABELS = {
     "balance": "查询本人年假余额",
     "ticket": "查询匹配版本历史工单",
     "grade": "查询本人等级",
+    "grade_rule": "核对本人等级适用条款",
     "report": "按期间汇总本人差旅",
     "excerpt": "检索可见资料",
 }
-ACTIONS = {"limit": "grade", "grade": "grade", "balance": "leave", "report": "report"}
+ACTIONS = {
+    "grade_rule": "grade",
+    "limit": "grade",
+    "grade": "grade",
+    "balance": "leave",
+    "report": "report",
+}
 
 
 def goals(p):
     active = [key for key in ("notice", "limit", "policy", "grade", "report") if p[key]]
+    if p.get("grade_rule"):
+        active.append("grade_rule")
     if p["leave"]:
         active.append("balance")
     if p.get("ticket"):
@@ -54,6 +63,8 @@ def local(p, hits, perms):
     for key in goals(p):
         action = ACTIONS.get(key, "read")
         if key == "limit" and not agents.limit_needs_grade(p, hits):
+            action = "clarify"
+        if key == "grade_rule" and not any(passages.graded(p, r) for r in hits):
             action = "clarify"
         if action in ACTIONS.values():
             if (

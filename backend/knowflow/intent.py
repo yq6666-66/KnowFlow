@@ -22,6 +22,16 @@ _NO_READ = re.compile(
 
 def restricted(q):
     """Do not substitute the current account for a different or delegated subject."""
+    if re.search("年休?假", q) and re.search(
+        r"[他她](?:们)?(?:想|计划|打算|要|准备|能|可以|还|休|请|年休?假)"
+        r"|(?:代|替|帮)(?!我|本人|自己)[一-鿿]{2,4}(?:休|请|申请)"
+        r"|(?:^|[，,。；;？！?!])(?:请问|帮|替|查(?:询|一下)?|如果|请帮我问问)*"
+        r"(?!我|本人|自己|个人|当前|现在|打算|计划|准备|想|请|休|申请|今年|明天|下周|本周|年假)"
+        r"(?![一-鿿]{0,3}(?:我|本人|自己))[一-鿿]{2,4}?"
+        r"(?:想|计划|打算|要|准备|能否|可以|希望)(?:连续|再)?(?:休|请|申请)",
+        q,
+    ):
+        return True
     q = re.sub(r"查(?:询|看)?(?:一下|下|一查)?|看(?:一下|下)", "查", q)
     # A recipient of a reply is not the subject of the requested record.
     q = re.sub(
@@ -49,6 +59,39 @@ def clauses(q):
         r"[，,。；;？！?!]|另外|顺便|同时|以及|并且|再(?=帮我)"
         r"|[和及与并](?=查询?|看|帮|申请|出差|差旅|休假|年休?假|我|本人)",
         q,
+    )
+
+
+def personal_rule(q):
+    """A user asks to apply a personal grade to a non-lodging travel rule."""
+    if (
+        not TRAVEL.search(q)
+        or LODGING.search(q)
+        or not _SELF.search(q)
+        or not _GRADE.search(q)
+        or _NO_READ.search(q)
+        or re.search(
+            r"[A-Za-z][级档]|划分|分为|评定|认定|各档|各级|统一标准|不同等级", q
+        )
+    ):
+        return False
+    return bool(
+        re.search(
+            r"(?:按|根据|依据|结合|依照|适用|对照|参照|以).{0,10}(?:等级|级别|档位|职级|档次)",
+            q,
+        )
+    )
+
+
+def public_part(q):
+    """Only a distinct clause may survive a refusal to read a private record."""
+    return "，".join(
+        segment
+        for segment in clauses(q)
+        if len(segment) >= 3
+        and not restricted(segment)
+        and not wants_report(segment, True)
+        and not re.search("查阅?余额|记录明细|私人|代查|代办|转发|发给", segment)
     )
 
 
@@ -81,9 +124,23 @@ def wants_grade(part):
     )
 
 
-def wants_balance(part):
+def wants_balance(part, question=None):
+    from .leave import comparing
+
     if not ANNUAL.search(part) or _PUBLIC.search(part):
         return False
+    q = question or part
+    if re.search(
+        r"(?:不想|不用|不要|无需|禁止|别)(?:知道|核算|计算|算|考虑|核实|查).{0,6}(?:余额|余量|剩余|结余)",
+        q,
+    ):
+        return False
+    if (
+        (_SELF.search(q) or re.match(r"(?:想|计划|准备|打算|请|休|年休?假)", q))
+        and not re.search("结转|折算|计算|转赠|到期|有效期|审批|每年|工龄", part)
+        and comparing(q)
+    ):
+        return True
     if re.search(
         r"结转|清零|计算|过期|每年|工龄|年限|折算|转赠|能否|保留|延期|顺延|累计|跨年|审批|有效期|到期",
         part,
@@ -91,7 +148,7 @@ def wants_balance(part):
         return False
     return bool(
         re.search(
-            r"余额|剩|可用|余下|结余|还[能可]休|可休|还有(?:几|多|没|[0-9])"
+            r"余额|余量|剩|可用|余下|结余|还[能可]休|可休|还有(?:几|多|没|[0-9])"
             r"|还有.{0,5}年休?假|年休?假还有|还[能可]请",
             part,
         )
@@ -136,7 +193,7 @@ def requested(q, parts, other):
     read = not _NO_READ.search(q)
     return (
         read and any(wants_grade(part) for part in parts),
-        read and any(wants_balance(part) for part in parts),
+        read and any(wants_balance(part, q) for part in parts),
         read and any(wants_report(part, other) for part in parts),
     )
 

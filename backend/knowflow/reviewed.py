@@ -144,7 +144,11 @@ def verified(p, item, hit, receipt):
 
 def local_only(p, item, hits):
     """The local quotation extension does not expand the model's evidence scope."""
-    if not item.get("chunk") or item["key"].startswith("local_quote_"):
+    if (
+        not item.get("chunk")
+        or item["key"] == "grade_rule"
+        or item["key"].startswith("local_quote_")
+    ):
         return True
     if item["key"] != "limit":
         return False
@@ -309,6 +313,7 @@ def compose(t, task, candidates, hits, receipt):
         or p["policy"]
         or p["report"]
         or p["grade"]
+        or p.get("grade_rule")
         or p["leave"]
         or p["notice"]
     ):

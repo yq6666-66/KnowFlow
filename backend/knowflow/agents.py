@@ -102,6 +102,7 @@ def plan(question, fields, memory):
     other = intent.restricted(q)
     parts = intent.clauses(q)
     grade, leave, report = intent.requested(q, parts, other)
+    grade_rule = intent.personal_rule(q) and not other
     lodging_requested = bool(intent.LODGING.search(q))
     draft_requested = bool(re.search("起草|草稿|拟一|写一|整理.*申请", q))
     timing_only = bool(
@@ -205,7 +206,12 @@ def plan(question, fields, memory):
         branches.append(f"{city or ''} 住宿上限 等级 元 人 晚".strip())
     if policy:
         branches.append("年假申请 工作日")
-    if not branches and (
+    if grade_rule:
+        branches.append(q)
+    if not branches and other:
+        if public := intent.public_part(q):
+            branches = [public]
+    elif not branches and (
         not (report or grade or leave or limit) or intent.asks_for_documents(parts)
     ):
         branches = [q]
@@ -220,6 +226,7 @@ def plan(question, fields, memory):
         else None,
         "notice": notice,
         "grade": grade,
+        "grade_rule": grade_rule,
         "ticket": ticket,
         "limit": limit,
         "private_limit": limit and intent.private_limit(q, city, nights, draft),
@@ -243,7 +250,8 @@ def retrieve(turn, p):
     when = date.fromisoformat(p["as_of"])
     # A terse correction lacks the original conditions. Retain all fused rows
     # for field-level checks, even when another branch dominates the ranking.
-    query = " ".join(dict.fromkeys([p["question"], *p["branches"]]))
+    requested = intent.public_part(p["question"]) if p["other"] else p["question"]
+    query = " ".join(dict.fromkeys([requested, *p["branches"]]))
     with db() as c:
         rows = search(
             c,
@@ -321,6 +329,14 @@ def _limit_text(p, grade, amount):
     return text
 
 
+def grade_needed(p, rows):
+    return not p["other"] and (
+        p["grade"]
+        or limit_needs_grade(p, rows)
+        or (p.get("grade_rule") and any(passages.graded(p, row) for row in rows))
+    )
+
+
 def execute(turn, task, p, rows):
     with db() as c:
         perms = account(c, turn["owner_id"])["permissions"]
@@ -342,7 +358,7 @@ def execute(turn, task, p, rows):
 
     actions = turn.get("_actions", ["grade", "leave", "report"])
     for action in dict.fromkeys(actions):
-        if action == "grade" and (p["grade"] or limit_needs_grade(p, rows)):
+        if action == "grade" and grade_needed(p, rows):
             invoke("grade", "get_my_travel_grade")
         if action == "leave" and p["leave"]:
             invoke(
@@ -378,7 +394,10 @@ def direct_extract(question, rows):
         return
     eligible = []
     for row in rows:
-        if row["kb_id"] in ("travel", "it", "hr", "eval") or row["requires_review"]:
+        if (
+            row["kb_id"] in ("travel", "it", "hr", "eval", "simulation")
+            or row["requires_review"]
+        ):
             continue
         text = row["text"]
         if len(text) > 500 or re.search(
@@ -487,25 +506,38 @@ def propose(p, rows, tools, *, local_quotes=True):
                 add("limit", text, r, grade)
             else:
                 pending.append("住宿标准缺失或存在冲突，暂不提供金额。")
+    if p.get("grade_rule"):
+        applicable = {
+            r["text"]: r
+            for r in safe
+            if grade and passages.graded(p, r) == grade["grade"]
+        }
+        if len(applicable) == 1:
+            row = next(iter(applicable.values()))
+            add("grade_rule", passages.grade_text(row, grade["grade"]), row, grade)
+        elif len(applicable) > 1:
+            pending.append("同一等级有多条适用依据，可能存在冲突，请核对原文。")
+        else:
+            pending.append("未核实本人等级或对应的适用条件。")
     if p["grade"]:
         if grade:
             add("grade", f"本人差旅等级为 {grade['grade']} 级。", tool=grade)
         else:
             pending.append("本人等级尚未核实。")
     if p["leave"]:
+        from .leave import balance_text
+
         data = tools.get("leave")
         if (
-            isinstance(data, dict)
+            not p["other"]
+            and isinstance(data, dict)
             and data.get("tool_call_id")
             and type(data.get("balance")) in (int, float)
+            and Decimal(str(data["balance"])).is_finite()
             and data.get("unit") == "天"
             and data.get("as_of") == today().isoformat()
         ):
-            add(
-                "balance",
-                f"截至 {data['as_of']}，本人年假余额为 {data['balance']} 天。",
-                tool=data,
-            )
+            add("balance", balance_text(p["question"], data), tool=data)
         else:
             pending.append("余额未核实，仅允许查询本人。")
     if p["report"]:
@@ -553,7 +585,7 @@ def propose(p, rows, tools, *, local_quotes=True):
         add("excerpt", "原文摘录：" + row["text"], row)
     elif (
         local_quotes
-        and not (p["limit"] or p["draft"] or p["notice"] or p.get("ticket"))
+        and not (p["draft"] or p["notice"] or p.get("ticket") or p.get("grade_rule"))
         and not any(c["chunk"] for c in candidates)
         and not any("冲突" in reason or "版本" in reason for reason in pending)
     ):
@@ -561,8 +593,8 @@ def propose(p, rows, tools, *, local_quotes=True):
         # tool or external model call is permitted by an extracted passage.
         selected, conflict = passages.select(p, safe)
         if conflict:
-            pending.append("检索到不同规定，暂不提供唯一结论，请核对原文。")
-        else:
+            pending.append("检索到不同规定，条款存在冲突或适用范围不清，请核对原文。")
+        elif not p["limit"]:
             for index, row in enumerate(selected, 1):
                 add(f"local_quote_{index}", "原文摘录：" + row["text"], row)
     return candidates, list(dict.fromkeys(pending))
@@ -602,6 +634,11 @@ def _review_claim(p, candidate, live, receipt):
     if k in claim_binding.TOOLS:
         if not claim_binding.verify_tool(p, candidate, receipt, today()):
             return False
+        if k == "grade_rule":
+            level = candidate["proof"]["grade"]
+            return passages.graded(p, live) == level and text == passages.grade_text(
+                live, level
+            )
         if k != "limit":
             return True
         from .lodging import quote

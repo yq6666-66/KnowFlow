@@ -11,7 +11,7 @@ from .benchmark import REVISION, benchmark, resolve_calls
 from .model_eval import approved_evidence
 from .scoring import normalize, rank_metrics
 
-POLICY = "grounded-replay-v2"
+POLICY = "grounded-replay-v3"
 FIXTURE = "demo-employee-v1"
 
 
@@ -47,7 +47,7 @@ def _business(p, hits):
             **value,
         }
 
-    if p["grade"] or agents.limit_needs_grade(p, hits):
+    if agents.grade_needed(p, hits):
         replay(
             "grade",
             "get_my_travel_grade",
@@ -137,14 +137,14 @@ def _candidate(question, hits, collaborative):
         for v, r in zip(tools.values(), tool_refs, strict=True)
     }
     catalog = {r["chunk_id"]: r for r in rows}
-    tool_claims, _ = agents.propose(p, rows, tools, local_quotes=False)
+    tool_claims, pending = agents.propose(p, rows, tools, local_quotes=False)
     claims = [c for c in tool_claims if c["key"] != "excerpt"]
     reasons = []
-    conflict = False
-    if not any(c["chunk"] for c in claims) and not p["limit"]:
+    conflict = any("冲突" in message for message in pending)
+    if not conflict and not any(c["chunk"] for c in claims) and not p.get("grade_rule"):
         matches, conflict = passages.select(p, rows)
-        if conflict:
-            reasons.append("conflict")
+        if p["limit"]:
+            matches = []
         for i, row in enumerate(matches, 1):
             claims.append(
                 {
@@ -156,6 +156,10 @@ def _candidate(question, hits, collaborative):
                     "text": "原文摘录：" + row["text"],
                 }
             )
+    if conflict:
+        reasons.append("conflict")
+    if p.get("grade_rule") and not any(c["key"] == "grade_rule" for c in claims):
+        reasons.append("source")
     if p["limit"] and not any(c["key"] == "limit" for c in claims):
         reasons.append("source")
 

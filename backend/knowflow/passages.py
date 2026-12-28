@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from . import intent
+from . import intent, lodging
 from .retrieval import terms
 
 _VERSION = re.compile(r"(?<![.\d])\d+(?:\.\d+){1,3}(?![.\d])")
@@ -91,7 +91,75 @@ def _clean(text):
     return unicodedata.normalize("NFKC", text).lower()
 
 
-def _match(p, row):
+_SENSITIVE = re.compile(
+    r"姓名|工号|身份证|员工号|手机号|住址|邮箱|薪资|工资|银行|账户|个人余额|名单|电话|证件|账号|密码"
+    r"|(?<!\d)\d{8,}(?!\d)"
+)
+_GRADE = re.compile(r"(?<![A-Za-z])([a-z])\s*级", re.IGNORECASE)
+
+
+def _sheet_key(query, row):
+    """A complete category name in a structured rule sheet can be more specific
+    than several independent tokens. Never relax matching for arbitrary prose."""
+    if not row.get("filename", "").lower().endswith((".xls", ".xlsx")):
+        return
+    parsed = lodging.sheet_cells(row)
+    if not parsed or len(parsed[0]) < 2 or _SENSITIVE.search(row["text"]):
+        return
+    headers, values = parsed
+    if not intent.asks_for_documents(intent.clauses(query)):
+        return
+    if re.search(r"金额|单价|住宿|等级|[¥￥]|元[/／]|[=|]\s*[=+@]", row["text"]):
+        return
+    # Limit the match to a complete category in the first non-index column.
+    for col in sorted(headers, key=lambda k: (len(k), k)):
+        if headers[col] in {"编号", "序号", "行号"}:
+            continue
+        name = _clean(values[col])
+        if (
+            re.fullmatch(r"[\u4e00-\u9fff]{3,24}", name)
+            and name in query
+            and name not in _COMMON
+            and not re.search(r"(?:非|不是|排除|不含|不查)" + re.escape(name), query)
+        ):
+            return name
+        return
+
+
+def graded(p, row):
+    """Read-only travel rule with one explicit grade and no room rate."""
+    if (
+        not p.get("grade_rule")
+        or p.get("other")
+        or row.get("kb_id") not in {"travel", "simulation"}
+        or not intent.personal_rule(p["question"])
+        or row.get("requires_review", True)
+        or not row.get("filename", "")
+        .lower()
+        .endswith((".md", ".pdf", ".docx", ".doc"))
+    ):
+        return
+    text = _clean(row["text"])
+    levels = _GRADE.findall(text)
+    if (
+        len(levels) != 1
+        or _SENSITIVE.search(text)
+        or intent.LODGING.search(text)
+        or re.search(
+            r"住宿|元/人/晚|[a-z][、/至和或与-][a-z]级|级(?:以上|以下|及以上|及以下|除外)|(?:非|不含|排除|除)[a-z]级",
+            text,
+        )
+        or not _match(p, row, grade_rule=True)
+    ):
+        return
+    return levels[0].upper()
+
+
+def grade_text(row, level):
+    return f"本人差旅等级为 {level} 级。适用条款原文：" + row["text"]
+
+
+def _match(p, row, *, grade_rule=False):
     text = row["text"]
     if (
         row.get("requires_review", True)
@@ -101,24 +169,45 @@ def _match(p, row):
         or _BLOCK.search(_clean(text))
     ):
         return set()
-    query = _clean(p["question"])
+    query = _clean(
+        intent.public_part(p["question"]) if p.get("other") else p["question"]
+    )
     normalized = _clean(text)
     wanted = set(_VERSION.findall(query))
     versions = set(_VERSION.findall(normalized))
     if versions != wanted or len(versions) > 1:
         return set()
-    if re.search(r"(?i)[a-z]级|元/人/晚", normalized):
+    if not grade_rule and (_GRADE.search(normalized) or "元/人/晚" in normalized):
         # A quotation must not act as a fallback around grade and amount checks.
         return set()
     if re.search(r"住宿|酒店|宾馆", normalized) and re.search(r"\d+\s*元", normalized):
         return set()
     if (
         p.get("report")
+        and not p.get("other")
         and not intent.asks_for_documents(intent.clauses(query))
         and "依据" not in query
     ):
         return set()
+    if row.get("filename", "").lower().endswith((".xls", ".xlsx")):
+        if _SENSITIVE.search(normalized) or not lodging.sheet_cells(row):
+            return set()
+        if category := _sheet_key(query, row):
+            return {category}
     words = _tokens(query)
+    if grade_rule:
+        words -= {
+            "等级",
+            "级别",
+            "职级",
+            "档位",
+            "档次",
+            "根据",
+            "结合",
+            "依据",
+            "适用",
+            "参照",
+        }
     common = {w for w in words if w in normalized}
     # Search tokenization emits substrings. Count one concept only once.
     common = {
@@ -160,8 +249,10 @@ def select(p, rows):
         r for n, shared, r in ranked if n * 2 >= best and (shared & top or n == best)
     ]
     compared = [{"text": r["text"]} for r in selected]
+    keys = [_sheet_key(_clean(p["question"]), r) for r in selected]
     if (
         len(selected) > 3
+        or any(k and keys.count(k) > 1 for k in keys)
         or conflicting(compared)
         or any(
             re.search(r"(?:细则|条款|办法|规定)[甲乙丙丁]", r["text"]) for r in selected
