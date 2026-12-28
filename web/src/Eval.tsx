@@ -777,7 +777,7 @@ export function Review() {
             <section className="panel stack">
               <h2>{row.agent.review ? '三 Agent' : '单 Agent'} · 隔离候选</h2>
               <small>本地抽取与模拟工具回放，未写入员工会话。未标注的事实词不参与计分。</small>
-              <h3>初稿 · {row.agent.draft_ref || '无文档引用'}</h3>
+              <h3>初稿 · {row.agent.draft_refs?.join('、') || row.agent.draft_ref || '无引用'}</h3>
               <blockquote className="pre">{row.agent.draft || '无初稿内容'}</blockquote>
               <Metrics items={[
                 ['工具决策', ({ call: '调用', skip: '跳过', reject: '拒绝' } as Row)[row.agent.action]],
@@ -788,9 +788,12 @@ export function Review() {
               {row.agent.proposed_calls.map((call: Row, i: number) => (
                 <small key={i}>{call.name} · 本人 · {JSON.stringify(call.arguments)}</small>
               ))}
+              {row.agent.tool_references?.map((ref: Row) => (
+                <small key={ref.id}>{ref.id} · {ref.text}</small>
+              ))}
               {row.agent.review && (
                 <>
-                  <h3>审核后 · {row.agent.ref || '无文档引用'}</h3>
+                  <h3>审核后 · {row.agent.refs?.join('、') || row.agent.ref || '无引用'}</h3>
                   <p className="pre">{row.agent.candidate || '未保留候选内容'}</p>
                   <small>
                     {({ accepted: '保留初稿', filtered: '过滤后保留', withheld: '未通过' } as Row)[row.agent.review]}

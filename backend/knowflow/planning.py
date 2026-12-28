@@ -53,7 +53,7 @@ def local(p, hits, perms):
     result = []
     for key in goals(p):
         action = ACTIONS.get(key, "read")
-        if key == "limit" and not any(_matches(key, p, h) for h in hits):
+        if key == "limit" and not agents.limit_needs_grade(p, hits):
             action = "clarify"
         if action in ACTIONS.values():
             if (

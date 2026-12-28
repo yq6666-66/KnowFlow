@@ -8,7 +8,16 @@ from threading import Event
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import agents, deepseek, gateway, generation, planning, reviewed
+from . import (
+    agents,
+    claim_binding,
+    deepseek,
+    gateway,
+    generation,
+    lodging,
+    planning,
+    reviewed,
+)
 from .db import account, audit, db, digest, scope_revision, uid
 from .retrieval import fetch_chunk
 
@@ -112,17 +121,47 @@ def complete(c, t, task, role, start, detail, status="completed"):
 
 def receipt(c, actor, tid, ref):
     r = c.execute(
-        """SELECT r.tool,r.receipt_ref,r.created_at,r.result_digest,x.expires_at>clock_timestamp() fresh FROM tool_receipts r JOIN tool_calls x USING(tool_call_id)
-       WHERE x.turn_id=%s AND r.subject_id=%s AND x.tool_call_id=%s AND x.status='ok' AND x.receipt_ref=r.receipt_ref""",
+        """SELECT r.tool,r.receipt_ref,r.created_at,r.result_digest,x.tool_call_id,x.args_digest,
+                  x.expires_at>clock_timestamp() fresh
+           FROM tool_receipts r JOIN tool_calls x USING(tool_call_id)
+           JOIN agent_tasks a ON a.task_id=x.task_id AND a.turn_id=x.turn_id AND a.revision=x.revision
+           JOIN turns t ON t.turn_id=x.turn_id AND t.scope_revision=x.scope_revision
+           JOIN sessions s ON s.session_id=t.session_id AND s.owner_id=r.subject_id
+           WHERE x.turn_id=%s AND r.subject_id=%s AND x.tool_call_id=%s
+             AND x.tool=r.tool AND x.status='ok' AND x.receipt_ref=r.receipt_ref
+             AND a.role='business' AND a.status='completed'
+             AND (x.revision=t.revision OR (t.revision=2 AND x.revision=1 AND EXISTS (
+                SELECT 1 FROM reviews WHERE turn_id=t.turn_id AND revision=1 AND status='returned'
+             )))""",
         (tid, actor, ref),
     ).fetchone()
     perms = account(c, actor)["permissions"]
     if (
         r
+        and r["result_digest"]
+        and r["args_digest"]
         and "tools" in perms
         and (r["tool"] != "summarize_travel" or "report" in perms)
     ):
         return r
+
+
+def _retrieved(c, tid, rev, key, source):
+    """A repair may keep a passed field from the first review, never an arbitrary row."""
+    return c.execute(
+        """SELECT 1 FROM retrieval_hits h JOIN agent_tasks a USING(task_id)
+        WHERE a.turn_id=%s AND a.revision=%s AND a.role='retrieval'
+          AND a.status='completed' AND h.chunk_id=%s
+          AND (%s <> 'limit' OR NOT EXISTS (
+              SELECT 1 FROM retrieval_hits r WHERE r.task_id=h.task_id AND r.ranks ? 'conflict'
+          ))
+        UNION ALL
+        SELECT 1 FROM claims cl JOIN review_items i USING(claim_id)
+        JOIN reviews v USING(review_id) JOIN claim_sources s USING(claim_id)
+        WHERE %s=2 AND cl.turn_id=%s AND cl.revision=1 AND cl.claim_key=%s
+          AND v.status='returned' AND i.verdict='pass' AND s.chunk_id=%s LIMIT 1""",
+        (tid, rev, source, key, rev, tid, key, source),
+    ).fetchone()
 
 
 def publish(t, p, candidates, pending, task, start, external=None):
@@ -144,14 +183,23 @@ def publish(t, p, candidates, pending, task, start, external=None):
         for candidate in candidates:
             cid = uid()
             key = candidate["key"]
-            source, tool = candidate["chunk"], candidate["tool"]
+            source, tool = candidate.get("chunk"), candidate.get("tool")
             live = (
                 fetch_chunk(c, actor, source, date.fromisoformat(p["as_of"]))
-                if source
+                if source and _retrieved(c, tid, rev, key, source)
                 else None
             )
             record = receipt(c, actor, tid, tool) if tool else None
-            ok = reviewed.verified(p, candidate, live, record) is True
+            selected = t["params"].get("knowledge_base_ids")
+            ok = (
+                (not live or not selected or live["kb_id"] in selected)
+                and (
+                    not key.startswith("passage_")
+                    or t["params"].get("reviewed_only") is True
+                )
+                and reviewed.verified(p, candidate, live, record) is True
+            )
+            value = claim_binding.approved_value(candidate, live, record) if ok else {}
             c.execute(
                 "INSERT INTO claims VALUES(%s,%s,%s,%s,%s)",
                 (
@@ -159,7 +207,7 @@ def publish(t, p, candidates, pending, task, start, external=None):
                     tid,
                     rev,
                     key,
-                    Jsonb({k: v for k, v in candidate.items() if k != "proof"}),
+                    Jsonb(value),
                 ),
             )
             if live:
@@ -382,10 +430,8 @@ def dispatch(t, repair=None):
         # as the answer. Reading a reference still checks current source ACLs.
         if p.get("limit") and (grade := tools.get("grade")) and grade.get("grade"):
             matches = {}
-            for hit in hits:
-                value = agents.table(hit, p["city"], grade["grade"])
-                if value is not None:
-                    matches.setdefault(value, hit["chunk_id"])
+            for value, _, hit in lodging.quotes(p, hits, grade["grade"]):
+                matches.setdefault(value, hit["chunk_id"])
             if len(matches) > 1:
                 c.execute(
                     """UPDATE retrieval_hits SET ranks=ranks || '{"conflict":true}'::jsonb
@@ -434,12 +480,12 @@ def dispatch(t, repair=None):
             )
     external = None
     model = t["params"].get("generation_model")
-    tools_only = (
+    local_only = (
         t["params"].get("reviewed_only")
         and candidates
-        and all(item["tool"] and not item["chunk"] for item in candidates)
+        and all(reviewed.local_only(p, item, hits) for item in candidates)
     )
-    if model and tools_only:
+    if model and local_only:
         with db() as c:
             guard(c, t)
             span(
@@ -448,7 +494,7 @@ def dispatch(t, repair=None):
                 "generation",
                 "skipped",
                 time.monotonic(),
-                "仅核对本人只读回执，未外发",
+                "仅在本机核实所需原文和回执，未外发",
             )
     elif model:
         started = time.monotonic()

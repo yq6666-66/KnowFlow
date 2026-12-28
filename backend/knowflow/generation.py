@@ -48,7 +48,9 @@ def generate(params, hits, tools, record):
         return [], ["生成已关闭，仅展示获准来源。"]
     failure = params.get("drill")
     if failure not in ("timeout", "rate_limit", "restricted_backup", "budget"):
-        return propose(params["plan"], hits, tools)
+        return propose(
+            params["plan"], hits, tools, local_quotes=not params.get("generation_model")
+        )
 
     def primary(**_):
         if failure == "timeout":

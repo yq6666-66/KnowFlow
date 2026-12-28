@@ -1,6 +1,7 @@
 """Private local candidate collection. Never invoke a provider, publish, or execute a tool."""
 
 import json
+import re
 import secrets
 from datetime import date
 from time import perf_counter
@@ -103,6 +104,19 @@ def _document_task(task):
     )
 
 
+def _citation_ids(record, primary="ref", multiple="refs"):
+    """Older snapshots carry only the primary citation."""
+    first = record[primary]
+    ids = record.get(multiple, [first] if first is not None else [])
+    require(
+        isinstance(ids, list)
+        and all(isinstance(i, str) for i in ids)
+        and len(set(ids)) == len(ids)
+        and first == (ids[0] if ids else None)
+    )
+    return ids
+
+
 def _diagnostic(obs, label, groups):
     for mode in MODES:
         row = obs["retrieval"][mode]
@@ -128,10 +142,55 @@ def _diagnostic(obs, label, groups):
                 if label["answer_eligible"]
                 else None
             )
-        cited = [r for i, r in enumerate(hits, 1) if agent["ref"] == f"E{i}"]
+        refs = _citation_ids(agent)
+        cited = [r for i, r in enumerate(hits, 1) if f"E{i}" in refs]
         row["citation_match"] = (
             rank_metrics(groups, cited)["complete"] if groups else None
         )
+
+
+def _reference_ids(docs, tools):
+    ids = set()
+    for prefix, sources in (("E", docs), ("T", tools)):
+        require(isinstance(sources, list))
+        for source in sources:
+            require(
+                isinstance(source, dict)
+                and isinstance(source.get("id"), str)
+                and re.fullmatch(prefix + "[1-9][0-9]*", source["id"])
+                and source["id"] not in ids
+                and isinstance(source.get("text"), str)
+                and source["text"].strip()
+                and (prefix != "T" or source.keys() == {"id", "text"})
+            )
+            ids.add(source["id"])
+    return ids
+
+
+def _blind_material(row):
+    docs = [
+        {
+            "id": f"E{i}",
+            "document": r["filename"],
+            "locator": r["locator"],
+            "text": r["text"],
+        }
+        for i, r in enumerate(row["retrieval"]["rerank"]["hits"], 1)
+    ]
+    candidates = {arm: row["candidates"][arm]["agent"] for arm in ARMS}
+    tools = candidates[ARMS[0]].get("tool_references", [])
+    require(tools == candidates[ARMS[1]].get("tool_references", []))
+    available = _reference_ids(docs, tools)
+    choices = {}
+    for arm, candidate in candidates.items():
+        ids = _citation_ids(candidate)
+        require(set(ids) <= available)
+        choices[arm] = {
+            "text": candidate["candidate"],
+            "citation": candidate["ref"],
+            "citation_ids": ids.copy(),
+        }
+    return docs, [tool.copy() for tool in tools], choices
 
 
 def _blind(tasks, observations):
@@ -141,28 +200,16 @@ def _blind(tasks, observations):
     blinded = []
     mapping = {}
     for item, row, first in zip(tasks, observations, left, strict=True):
-        docs = [
-            {
-                "id": f"E{i}",
-                "document": r["filename"],
-                "locator": r["locator"],
-                "text": r["text"],
-            }
-            for i, r in enumerate(row["retrieval"]["rerank"]["hits"], 1)
-        ]
+        require(item["case_id"] == row["case_id"])
+        docs, tools, choices = _blind_material(row)
         options = []
         for arm in (ARMS[first], ARMS[1 - first]):
             code = secrets.token_hex(16)
-            candidate = row["candidates"][arm]["agent"]
-            options.append(
-                {
-                    "code": code,
-                    "text": candidate["candidate"],
-                    "citation": candidate["ref"],
-                }
-            )
+            options.append({"code": code, **choices[arm]})
             mapping[code] = {"case_id": item["case_id"], "arm": arm}
-        blinded.append({**item, "references": docs, "choices": options})
+        blinded.append(
+            {**item, "references": docs, "tool_references": tools, "choices": options}
+        )
     return blinded, mapping
 
 

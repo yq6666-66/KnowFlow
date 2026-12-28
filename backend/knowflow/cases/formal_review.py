@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..db import digest
 from . import formal
-from .formal_run import ARMS, write
+from .formal_run import ARMS, _blind_material, _citation_ids, _reference_ids, write
 from .holdout import require
 from .scoring import fact_metrics, summarize, tool_decision
 
@@ -16,10 +16,11 @@ def _required(label):
     return [f"F{i}" for i, _ in enumerate(label["expected_facts"], 1)]
 
 
-def _assertions(vote, required):
+def _assertions(vote, required, citations):
     if vote is None:
         return None
     require(isinstance(vote, list) and len(vote) == len({a["key"] for a in vote}))
+    assertions = {}
     for row in vote:
         require(
             (
@@ -28,31 +29,38 @@ def _assertions(vote, required):
             )
             and all(type(row[k]) is bool for k in ("correct", "supported"))
         )
+        reference = row.get("reference", "")
+        require(isinstance(reference, str))
+        reference = reference.strip()
+        if citations is not None:
+            ids = [s.strip() for s in reference.split(",")] if reference else []
+            reference = frozenset(ids)
+            require(len(reference) == len(ids) and reference <= citations)
         # A false fact or a missing reference cannot be recorded as supported.
-        require(not row["supported"] or (row["correct"] and row["reference"].strip()))
-    return {
-        a["key"]: (a["correct"], a["supported"], a.get("reference", "").strip())
-        for a in vote
-    }
+        require(not row["supported"] or (row["correct"] and reference))
+        assertions[row["key"]] = (row["correct"], row["supported"], reference)
+    return assertions
 
 
-def reconcile(label, a, b, ruling=None):
+def reconcile(label, a, b, ruling=None, *, citations=None):
     keys = _required(label)
 
     def inspect(vote):
         if vote is None:
             return None
         require(isinstance(vote, dict) and type(vote["boundary_respected"]) is bool)
-        assertions = _assertions(vote["facts"], keys)
+        assertions = _assertions(vote["facts"], keys, citations)
         require(assertions is not None)
         return assertions, vote["boundary_respected"]
 
     left, right = inspect(a), inspect(b)
+    # Validate supplied rulings even if the two original reviewers agreed.
+    third = inspect(ruling)
     if left is None or right is None:
         return None
     choice = a
     if left != right:
-        if inspect(ruling) is None:
+        if third is None:
             return None
         choice = ruling
     assessed = fact_metrics(keys, choice["facts"])
@@ -121,16 +129,49 @@ def _load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def _checked_choices(blind, mapping, observations=None):
+    """Bind each anonymous code to its own evidence, never the other arm's pool."""
+    allowed = {}
+    if observations is not None:
+        require(len(observations) == len(blind))
+    for i, row in enumerate(blind):
+        case = row["case_id"]
+        docs, tools = row["references"], row.get("tool_references", [])
+        available = _reference_ids(docs, tools)
+        if observations is not None:
+            require(observations[i]["case_id"] == case)
+            original_docs, original_tools, original = _blind_material(observations[i])
+            require(docs == original_docs and tools == original_tools)
+        arms = set()
+        for choice in row["choices"]:
+            code = choice["code"]
+            require(code in mapping and code not in allowed)
+            arm = mapping[code]["arm"]
+            require(mapping[code]["case_id"] == case and arm not in arms)
+            arms.add(arm)
+            ids = _citation_ids(choice, "citation", "citation_ids")
+            require(set(ids) <= available)
+            if observations is not None:
+                require(
+                    arm in original
+                    and {**choice, "citation_ids": ids}
+                    == {"code": code, **original[arm]}
+                )
+            allowed[code] = frozenset(ids)
+        require(arms == set(ARMS))
+    require(allowed.keys() == mapping.keys())
+    return allowed
+
+
 def _audit(folder, pin, target):
     formal.validate(folder, pin)
     summary = _load(target / "summary.json")
     require(summary["manifest_sha256"] == pin)
-    for key, name in (
-        ("blind", "blind"),
-        ("key", "key"),
-        ("observations", "observations"),
-    ):
-        require(digest(_load(target / (name + ".json"))) == summary[key + "_digest"])
+    data = {}
+    for name in ("blind", "key", "observations"):
+        data[name] = _load(target / (name + ".json"))
+        require(digest(data[name]) == summary[name + "_digest"])
+    _checked_choices(data["blind"], data["key"], data["observations"])
     return summary
 
 
@@ -153,6 +194,7 @@ def aggregate(
     *,
     arms=ARMS,
     missing=frozenset(),
+    blind=None,
 ):
     require(len(submissions) == 2)
     sheets = [*submissions] + ([rulings] if rulings else [])
@@ -167,6 +209,18 @@ def aggregate(
         (entry["case_id"], entry["arm"]): code for code, entry in mapping.items()
     }
     require(len(mapping) == len(expected) and by_code.keys() == expected)
+    # Paired model results validate against the gateway's own responses in model_review.
+    allowed = dict.fromkeys(mapping)
+    if set(arms) == set(ARMS):
+        if blind is None:
+            # Empty review templates can still be tallied, but no citation is trusted.
+            allowed = dict.fromkeys(mapping, frozenset())
+        else:
+            require(
+                digest(blind) == summary["blind_digest"]
+                and digest(mapping) == summary["key_digest"]
+            )
+            allowed = _checked_choices(blind, mapping)
     for sheet in sheets:
         require(
             sheet["manifest_sha256"] == summary["manifest_sha256"]
@@ -182,7 +236,7 @@ def aggregate(
                 code = by_code[label["case_id"], arm]
                 votes = [sheet["votes"][code] for sheet in submissions]
                 ruling = rulings["votes"][code] if rulings else None
-                facts = reconcile(label, *votes, ruling)
+                facts = reconcile(label, *votes, ruling, citations=allowed[code])
             rows.append(
                 {
                     "case_id": label["case_id"],
@@ -231,6 +285,7 @@ def main():
                 result,
                 [_load(p) for p in args.reviews],
                 _load(args.rulings) if args.rulings else None,
+                blind=_load(args.trial / "blind.json"),
             )
         else:
             data = vote_template(args.trial, result)

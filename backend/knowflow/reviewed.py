@@ -124,12 +124,32 @@ def verified(p, item, hit, receipt):
     if item["key"].startswith("passage_"):
         return bool(
             hit
-            and not item["tool"]
-            and not hit["requires_review"]
+            and re.fullmatch("passage_[012]", item["key"])
+            and item.get("chunk") == hit["chunk_id"]
+            and item.get("tool") is None
+            and item.get("proof") is None
+            and item.get("report") is None
+            and receipt is None
+            and hit["requires_review"] is False
+            and hit["kb_id"] != "eval"
             and item["text"] == hit["text"].strip()
+            and 0 < len(item["text"]) <= 310
+            and not UNSAFE.search(item["text"])
             and len(relevant(p, item["text"])) >= 2
         )
     return agents.review(p, item, hit, receipt)
+
+
+def local_only(p, item, hits):
+    """The local quotation extension does not expand the model's evidence scope."""
+    if not item.get("chunk") or item["key"].startswith("local_quote_"):
+        return True
+    if item["key"] != "limit":
+        return False
+    return not any(
+        h["chunk_id"] == item["chunk"] and agents.table(h, p.get("city")) is not None
+        for h in hits
+    )
 
 
 def task_text(p, evidence):
@@ -186,8 +206,10 @@ def permit(c, actor, model, task_id, request_id, question, evidence):
     for e in evidence:
         # A tool permission never grants permission to send a standalone receipt.
         # Only the grade needed for a per-model approved accommodation row can leave.
-        if not e.get("chunk_id") or bool(e.get("tool_call_id")) != (
-            e["key"] == "limit"
+        if (
+            e["key"].startswith("local_quote_")
+            or not e.get("chunk_id")
+            or bool(e.get("tool_call_id")) != (e["key"] == "limit")
         ):
             return False
         cid = e["chunk_id"]
@@ -195,6 +217,10 @@ def permit(c, actor, model, task_id, request_id, question, evidence):
         if (
             not live
             or live["requires_review"]
+            or (
+                e["key"] == "limit"
+                and agents.table(live, params["plan"].get("city")) is None
+            )
             or not eligible(c, cid, model, day)
             or not eligible(c, cid, model)
         ):
@@ -215,8 +241,19 @@ def permit(c, actor, model, task_id, request_id, question, evidence):
                 or not c.execute(
                     """SELECT 1 FROM tool_calls x JOIN tool_receipts r USING(tool_call_id)
                 WHERE x.task_id=%s AND x.tool_call_id=%s AND x.status='ok'
+                AND x.turn_id=%s AND x.revision=1 AND x.scope_revision=%s
+                AND x.tool='get_my_travel_grade' AND x.tool=r.tool AND x.receipt_ref=r.receipt_ref
+                AND x.args_digest=%s
                 AND x.expires_at>clock_timestamp() AND r.subject_id=%s AND r.result_digest=%s""",
-                    (task_id, e["tool_call_id"], actor, e["proof_digest"]),
+                    (
+                        task_id,
+                        e["tool_call_id"],
+                        tid,
+                        row["scope_revision"],
+                        digest({"as_of": params["plan"]["as_of"]}),
+                        actor,
+                        e["proof_digest"],
+                    ),
                 ).fetchone()
             ):
                 return False
@@ -226,13 +263,16 @@ def permit(c, actor, model, task_id, request_id, question, evidence):
 def select_answer(answer, evidence, items):
     if answer["status"] != "ok":
         return [], answer
-    selected = answer["citation_ids"]
+    selected = answer.get("citation_ids")
     by_id = {e["id"]: (e, item) for e, item in zip(evidence, items, strict=True)}
     mandatory = {
         k for k, (e, _) in by_id.items() if not e["key"].startswith("passage_")
     }
     if (
-        not selected
+        not isinstance(selected, list)
+        or not selected
+        or not all(isinstance(ref, str) for ref in selected)
+        or len(selected) != len(set(selected))
         or not mandatory <= set(selected)
         or not set(selected) <= by_id.keys()
     ):
@@ -258,8 +298,9 @@ def compose(t, task, candidates, hits, receipt):
     p = params["plan"]
     day = date.fromisoformat(p["as_of"])
     primary = params["generation_model"]
-    local = [item for item in candidates if not item["chunk"]]
-    items = [item for item in candidates if item["chunk"]]
+    local, items = [], []
+    for item in candidates:
+        (local if local_only(p, item, hits) else items).append(item)
     if not candidates and not (
         p["other"]
         or p["limit"]

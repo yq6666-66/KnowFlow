@@ -1,10 +1,10 @@
 """Local intent, evidence and independent checks for the three agent roles."""
 
 import re
-import unicodedata
 from datetime import date, timedelta
 from decimal import Decimal
 
+from . import intent, lodging, passages
 from .db import account, db, digest
 from .gateway import call_tool
 from .retrieval import DEFAULT_POOL, search, terms, today, visible_versions
@@ -17,19 +17,24 @@ def _city(q):
     """Capture unknown destinations only at destination boundaries, never from evidence."""
     q = re.sub(r"^那(?:么)?[，, ]*(?=改去|改为|改成|换成|去|到|前往|在)", "", q)
     marker = re.search(
-        r"(?:目的地(?:改为|是|为)|出差到|改去|改为|改成|换成|前往|去|到|^那|^在|改至)"
-        r"([\u4e00-\u9fff]{2,8}?)(?=的?出差|参会|开会|酒店|住|起草|差旅|宾馆|呢|[，,。？?]|$)",
+        r"(?:目的地(?:改为|是|为)|出差到|改去|改为|改成|换成|前往|去|到|^那|(?<!现)在|改至)"
+        r"([\u4e00-\u9fff]{2,8}?)(?=的?出差|参会|开会|酒店|住|起草|差旅|宾馆|旅馆|呢|[，,。？?]|$)",
         q,
     )
     leading = re.match(
-        r"(?:请问|查一下|想问|那|如果|下周|本周|去|到|在)*([\u4e00-\u9fff]{2,8}?)(?=出差|酒店|住|宾馆|的住宿|差旅|呢[?？]?$)",
+        r"(?:请问|帮我|查一下|查询|查下|查|想问|那|如果|下周|本周|去|到|在)*([\u4e00-\u9fff]{2,8}?)(?=出差|酒店|住|宾馆|旅馆|的住宿|差旅|呢[?？]?$)",
         q,
     )
-    for possible in (marker, leading):
+    lookup = re.search(
+        r"(?:查一下|查询|查下|查|核对|[，,。；;？！?!])([\u4e00-\u9fff]{2,6}?)(?=的?住宿|酒店|住店|宾馆|旅馆)",
+        q,
+    )
+    for possible in (marker, lookup, leading):
         if possible:
             city = possible[1].removesuffix("的").removesuffix("市")
             if len(city) >= 2 and not re.search(
-                r"我|本人|自己|同事|他人|别人|请|如何|什么|安排|能否|需要|标准|出差|帮忙|提前|差旅|制度|酒店|申请|多久|哪|出发|周|星期|查询|帮|这个|去了|额度|晚|草稿|等级|时限|时候|现在|费用|报表|房价|最多|改成|改为|出行|如果|参会|^[去到在]",
+                r"我|本人|自己|同事|他人|别人|请|如何|什么|安排|能否|需要|标准|出差|帮忙|提前|差旅|制度|酒店|申请|多久|哪|出发|周|星期|查询|帮|这个|去了|额度|晚|草稿|等级|时限|时候|现在|费用|报表|房价|最多|改成|改为|出行|如果|参会|^[去到在]"
+                r"|期间|场景|情形|情况下|按照|依据|适用|级别|档位|职级|审批|规定|政策|年假|年休假|季度|只查|仅查|本次|员工",
                 city,
             ):
                 return city
@@ -50,10 +55,22 @@ def _nights(q):
 
 
 def _quarter(q, now):
-    period = re.search(r"(20\d\d)年?第?([一二三四1234])季度", q)
+    # The gateway accepts one interval. Do not silently choose the first
+    # quarter when the request compares multiple accounting periods.
+    if len(re.findall(r"[上本这一二三四1234个]季|[Qq][1-4]", q)) != 1:
+        return None
+    period = re.search(
+        r"(20\d\d年?|今年|去年)(?:第?([一二三四1234])季(?:度)?|[Qq]([1-4])(?!\d))",
+        q,
+    )
     if period:
-        y, index = int(period[1]), "一二三四1234".index(period[2]) % 4
-    elif relative := re.search(r"(上|本|这)个?季度", q):
+        y = (
+            now.year - int(period[1] == "去年")
+            if period[1] in ("今年", "去年")
+            else int(period[1].removesuffix("年"))
+        )
+        index = "一二三四1234".index(period[2] or period[3]) % 4
+    elif relative := re.search(r"(上|本|这)(?:一?个|一)?季度", q):
         index = (now.month - 1) // 3 - int(relative[1] == "上")
         carry, index = divmod(index, 4)
         y = now.year + carry
@@ -66,15 +83,29 @@ def _quarter(q, now):
     }
 
 
+def limit_needs_grade(p, rows):
+    """Both the local planner and the executor require usable, scoped evidence."""
+    return (
+        p["limit"]
+        and p.get("private_limit", True)
+        and (
+            any(table(row, p["city"]) is not None for row in rows)
+            or lodging.needs_grade(p, rows)
+        )
+    )
+
+
 def plan(question, fields, memory):
     q = re.sub(r"\s+", "", question.strip())
     now = today()
     nights = _nights(q)
+    other = intent.restricted(q)
+    parts = intent.clauses(q)
+    grade, leave, report = intent.requested(q, parts, other)
+    lodging_requested = bool(intent.LODGING.search(q))
+    draft_requested = bool(re.search("起草|草稿|拟一|写一|整理.*申请", q))
     timing_only = bool(
-        re.search("提前|申请时限|审批时限|多久申请|几天申请", q)
-        and not re.search(
-            "住宿|酒店|住店|宾馆|晚|等级|起草|草稿|拟一|写一|整理.*申请", q
-        )
+        intent.NOTICE.search(q) and not intent.PRICE.search(q) and not draft_requested
     )
     follow = bool(
         re.search(
@@ -87,17 +118,20 @@ def plan(question, fields, memory):
     )
     non_trip = bool(
         re.search("年假|休假|请假|客户端|VPN|工单|同步|超时", q, re.IGNORECASE)
-        and not re.search("出差|差旅|住宿|酒店", q)
+        and not (intent.TRAVEL.search(q) or lodging_requested)
     )
-    grade_only = bool(
-        "等级" in q
-        and re.search("差旅|出差", q)
-        and not nights
-        and not re.search(
-            "住宿|酒店|宾馆|住店|每晚|起草|申请|草稿|时限|标准|额度|报销|支出|报表", q
+    separate_request = bool(
+        (
+            grade
+            or leave
+            or report
+            or re.search("等级|档位|职级|报表|季度|制度|规定|审批", q)
         )
+        and not nights
+        and not lodging_requested
+        and not draft_requested
     )
-    if non_trip or grade_only:
+    if non_trip or separate_request:
         follow = False
     city = fields.get("city") or (None if non_trip else _city(q))
     if timing_only:
@@ -129,45 +163,35 @@ def plan(question, fields, memory):
     ) and not departure
     if next_week:
         when = now + timedelta(days=7 - now.weekday())
-    travel = bool(city or nights or re.search("住宿|差旅|出差|酒店|宾馆|报销", q))
-    other = bool(
-        re.search(
-            "同事|别人|他人|其他人|其他员工|全员|部门|所有人|团队|他[的们]|她[的们]|经理的?|主管的?|同学的|替(?!我|本人).{1,6}查|代查|(?:查询|查看|查下|看下)(?!我|本人|自己)[一-鿿]{2,5}的(?:年假|休假|差旅)",
-            q,
-        )
-    )
+    travel = bool(city or nights or intent.TRAVEL.search(q) or lodging_requested)
     draft = (
         travel
         and not re.search(r"只问|只查|只想|只需|仅问|无需草稿|不用起草", q)
-        and bool(
-            re.search("草稿|起草|拟一|写一|整理.*申请", q)
-            or (city and follow and memory.get("draft"))
-        )
-    )
-    report = travel and bool(
-        re.search(
-            "汇总|报表|支出|几笔|流水|按币种|按月|开支|花了|季度.*(?:总额|金额|费用|差旅费)",
-            q,
-        )
+        and bool(draft_requested or (city and follow and memory.get("draft")))
     )
     quarter = _quarter(q, now) if report else None
     if quarter and re.search("按月|每月|逐月|月度|分月", q):
         quarter["group_by"] = "month"
-    notice = travel and bool(draft or re.search("提前|申请|时限", q))
-    limit = travel and bool(
+    notice = travel and (
         draft
-        or nights
-        or re.search("住宿|酒店|宾馆|每晚|住几晚|住店|住一晚|住多少|住几天", q)
-        or (follow and city and not (notice or report))
+        or any(
+            intent.NOTICE.search(part) and not intent.ANNUAL.search(part)
+            for part in parts
+        )
     )
-    leave = bool(
-        re.search("年假|休假", q)
-        and re.search("还有|剩|余额|可用|余下|还[能可]休|可休|还[有剩]几天", q)
+    limit = (
+        travel
+        and not timing_only
+        and bool(
+            draft
+            or nights
+            or lodging_requested
+            or (follow and city and not (notice or report))
+        )
     )
-    policy = "年假" in q and (
+    policy = bool(intent.ANNUAL.search(q)) and (
         not leave or bool(re.search("提前|制度|申请|请假|能请|可以请|条件|规定", q))
     )
-    grade = travel and "等级" in q and not limit
     ticket = bool(
         re.search("VPN|客户端|工单|升级", q, re.IGNORECASE)
         and re.search("超时|同步", q)
@@ -177,11 +201,13 @@ def plan(question, fields, memory):
         branches.append("历史工单 " + question.strip())
     if notice:
         branches.append("差旅管理制度 出差提前申请 工作日")
-    if limit and city:
-        branches.append(f"{city} 住宿上限 等级 元 人 晚")
+    if limit:
+        branches.append(f"{city or ''} 住宿上限 等级 元 人 晚".strip())
     if policy:
         branches.append("年假申请 工作日")
-    if not branches and not (report or grade or leave or limit):
+    if not branches and (
+        not (report or grade or leave or limit) or intent.asks_for_documents(parts)
+    ):
         branches = [q]
     return {
         "city": city,
@@ -196,6 +222,7 @@ def plan(question, fields, memory):
         "grade": grade,
         "ticket": ticket,
         "limit": limit,
+        "private_limit": limit and intent.private_limit(q, city, nights, draft),
         "draft": draft,
         "other": other,
         "as_of": when.isoformat(),
@@ -242,41 +269,10 @@ def retrieve(turn, p):
 
 
 def _sheet_row(row):
-    """Only accept one labeled XLSX row under its own header, in any column order."""
-    if row["requires_review"] or row["kb_id"] in {"it", "hr", "eval"}:
+    parsed = lodging.cells(row)
+    if not parsed:
         return
-    if row.get("filename") and not row["filename"].lower().endswith((".xlsx", ".xls")):
-        return
-    location = re.fullmatch(r".+!A([1-9]\d*):([A-Z]{1,3})\1", row["locator"])
-    lines = row["text"].splitlines()
-    if not location or len(lines) != 2:
-        return
-    expected, final_column = location.groups()
-    parsed = []
-    for line in lines:
-        cells = {}
-        row_number = None
-        for part in line.split(" | "):
-            cell = re.fullmatch(r"([A-Z]{1,3})([1-9]\d*)=(.+)", part)
-            if not cell:
-                return
-            col, num, value = cell.groups()
-            if (
-                col in cells
-                or (row_number and row_number != num)
-                or (len(col), col) > (len(final_column), final_column)
-            ):
-                return
-            row_number = num
-            cells[col] = unicodedata.normalize("NFKC", re.sub(r"\s+", "", value))
-        if not parsed and int(row_number) >= int(expected):
-            return
-        if parsed and row_number != expected:
-            return
-        parsed.append(cells)
     headers, values = parsed
-    if headers.keys() != values.keys():
-        return
     fields = {}
     for col, name in headers.items():
         if name in {"城市", "出差城市", "目的地", "目的城市", "城市名称"}:
@@ -346,10 +342,7 @@ def execute(turn, task, p, rows):
 
     actions = turn.get("_actions", ["grade", "leave", "report"])
     for action in dict.fromkeys(actions):
-        if action == "grade" and (
-            p["grade"]
-            or (p["limit"] and any(table(r, p["city"]) is not None for r in rows))
-        ):
+        if action == "grade" and (p["grade"] or limit_needs_grade(p, rows)):
             invoke("grade", "get_my_travel_grade")
         if action == "leave" and p["leave"]:
             invoke(
@@ -441,7 +434,7 @@ def _ticket_matches(question, row):
     return any(w in text and w in question for w in ("超时", "同步"))
 
 
-def propose(p, rows, tools):
+def propose(p, rows, tools, *, local_quotes=True):
     candidates = []
     pending = []
 
@@ -473,25 +466,25 @@ def propose(p, rows, tools):
         if p[key]:
             unique(key, [(value, r) for r in safe if (value := _clause(key, r))])
     grade = tools.get("grade")
+    if not (
+        isinstance(grade, dict)
+        and grade.get("tool_call_id")
+        and re.fullmatch("[A-Z]", str(grade.get("grade", "")))
+    ):
+        grade = None
     if p["limit"]:
-        if not p["city"]:
-            pending.append("请补充出差城市。")
-        elif not grade:
-            pending.append("未核实适用的住宿表及本人等级，上限留空。")
+        if not grade:
+            if not p.get("private_limit", True):
+                pending.append("未查询个人等级，请按制度原文核对适用条件。")
+            elif not p["city"] and not lodging.needs_grade(p, safe):
+                pending.append("请补充出差地点和适用条件。")
+            else:
+                pending.append("未核实适用的住宿表及本人等级，上限留空。")
         else:
-            records = [
-                (n, r)
-                for r in safe
-                if (n := table(r, p["city"], grade["grade"])) is not None
-            ]
-            if len({v for v, r in records}) == 1:
-                n, r = records[0]
-                add(
-                    "limit",
-                    _limit_text(p, grade["grade"], n),
-                    r,
-                    grade,
-                )
+            records = lodging.quotes(p, safe, grade.get("grade"))
+            if len({text for _, text, _ in records}) == 1:
+                _, text, r = records[0]
+                add("limit", text, r, grade)
             else:
                 pending.append("住宿标准缺失或存在冲突，暂不提供金额。")
     if p["grade"]:
@@ -502,20 +495,27 @@ def propose(p, rows, tools):
     if p["leave"]:
         data = tools.get("leave")
         if (
-            data
+            isinstance(data, dict)
+            and data.get("tool_call_id")
             and type(data.get("balance")) in (int, float)
             and data.get("unit") == "天"
             and data.get("as_of") == today().isoformat()
         ):
             add(
                 "balance",
-                f"截至 {data['as_of']}，本人年假余额为 {data['balance']} 天。实际休假须经审批。",
+                f"截至 {data['as_of']}，本人年假余额为 {data['balance']} 天。",
                 tool=data,
             )
         else:
             pending.append("余额未核实，仅允许查询本人。")
     if p["report"]:
-        if data := tools.get("report"):
+        data = tools.get("report")
+        if (
+            isinstance(data, dict)
+            and data.get("tool_call_id")
+            and type(data.get("record_count")) is int
+            and isinstance(data.get("totals_by_currency"), dict)
+        ):
             totals = "、".join(
                 f"{v} {k}" for k, v in data["totals_by_currency"].items()
             )
@@ -551,43 +551,67 @@ def propose(p, rows, tools):
             pending.append("未找到匹配该版本的历史工单。")
     if not candidates and not pending and (row := direct_extract(p["question"], safe)):
         add("excerpt", "原文摘录：" + row["text"], row)
+    elif (
+        local_quotes
+        and not (p["limit"] or p["draft"] or p["notice"] or p.get("ticket"))
+        and not any(c["chunk"] for c in candidates)
+        and not any("冲突" in reason or "版本" in reason for reason in pending)
+    ):
+        # A supported policy can coexist with a balance or a refusal. No new
+        # tool or external model call is permitted by an extracted passage.
+        selected, conflict = passages.select(p, safe)
+        if conflict:
+            pending.append("检索到不同规定，暂不提供唯一结论，请核对原文。")
+        else:
+            for index, row in enumerate(selected, 1):
+                add(f"local_quote_{index}", "原文摘录：" + row["text"], row)
     return candidates, list(dict.fromkeys(pending))
 
 
 def review(p, candidate, live, receipt):
     """Independently verify source type, row, amount, conditions and receipt."""
+    try:
+        return _review_claim(p, candidate, live, receipt) is True
+    except (KeyError, TypeError, ValueError, OverflowError):
+        # Malformed tool data or a missing source invalidates just this field.
+        return False
+
+
+def _review_claim(p, candidate, live, receipt):
+    from . import claim_binding
+
     k = candidate["key"]
     text = candidate["text"]
     if (
-        k in ("limit", "notice", "policy", "ticket", "excerpt")
-        and not candidate["chunk"]
+        not isinstance(text, str)
+        or not text
+        or (candidate["report"] is not None) != (k == "report")
+        or (candidate["chunk"] is not None) != claim_binding.needs_document(k)
+        or (candidate["tool"] is not None) != (k in claim_binding.TOOLS)
+        or (candidate["proof"] is not None) != (k in claim_binding.TOOLS)
+        or (live is not None) != claim_binding.needs_document(k)
+        or (receipt is not None) != (k in claim_binding.TOOLS)
     ):
         return False
-    if candidate["chunk"] and (
-        not live or live["requires_review"] or live["chunk_id"] != candidate["chunk"]
+    if live is not None and (
+        not candidate["chunk"]
+        or live["requires_review"] is not False
+        or live["chunk_id"] != candidate["chunk"]
     ):
         return False
-    needed = {
-        "limit": "get_my_travel_grade",
-        "grade": "get_my_travel_grade",
-        "report": "summarize_travel",
-        "balance": "get_my_leave_balance",
-    }
-    if k in needed and (not receipt or receipt["tool"] != needed[k] or p["other"]):
-        return False
-    if k in needed:
-        data = candidate["proof"]
-        if digest(data) != receipt["result_digest"] or not receipt["fresh"]:
+    if k in claim_binding.TOOLS:
+        if not claim_binding.verify_tool(p, candidate, receipt, today()):
             return False
-        if k in ("grade", "limit") and not (
-            data["as_of"] == p["as_of"]
-            and data["valid_from"] <= p["as_of"]
-            and (not data["valid_to"] or data["valid_to"] > p["as_of"])
-        ):
-            return False
-    if k == "limit":
-        value = table(live, p["city"], data["grade"])
-        return value is not None and text == _limit_text(p, data["grade"], value)
+        if k != "limit":
+            return True
+        from .lodging import quote
+
+        grade = candidate["proof"]["grade"]
+        value = table(live, p["city"], grade)
+        if value is not None:
+            return text == _limit_text(p, grade, value)
+        result = quote(p, live, grade)
+        return result is not None and text == result[1]
     if k in ("notice", "policy"):
         return p[k] and text == _clause(k, live)
     if k == "ticket":
@@ -600,33 +624,8 @@ def review(p, candidate, live, receipt):
             direct_extract(p["question"], [live]) is not None
             and text == "原文摘录：" + live["text"]
         )
-    if k == "grade":
-        return text == f"本人差旅等级为 {data['grade']} 级。"
-    if k == "balance":
-        return (
-            text
-            == f"截至 {today().isoformat()}，本人年假余额为 {data['balance']} 天。实际休假须经审批。"
-            and data["unit"] == "天"
-            and data["as_of"] == today().isoformat()
-        )
-    if k == "report":
-        report = candidate["report"]
-        if report != {k: v for k, v in data.items() if k != "record_ref"}:
-            return False
-        totals = "、".join(f"{v} {k}" for k, v in report["totals_by_currency"].items())
-        if text != f"本人差旅支出 {report['record_count']} 笔。" + totals:
-            return False
-        if not p["quarter"] or report.get("group_by", "city") != p["quarter"].get(
-            "group_by", "city"
-        ):
-            return False
-        if set(report["totals_by_currency"]) != {
-            g["currency"] for g in report["groups"]
-        }:
-            return False
-        return all(report[k] == v for k, v in p["quarter"].items()) and all(
-            sum(g["amount"] for g in report["groups"] if g["currency"] == currency)
-            == total
-            for currency, total in report["totals_by_currency"].items()
-        )
+    if re.fullmatch(r"local_quote_[123]", k):
+        from .passages import allowed
+
+        return text == "原文摘录：" + live["text"] and allowed(p, live) is True
     return False

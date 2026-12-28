@@ -1,19 +1,17 @@
 """Local, isolated candidate replay. No publication, network or tool execution."""
 
-import re
 from collections import Counter
 from time import perf_counter
 
 from fastapi import HTTPException
 
-from .. import agents
+from .. import agents, passages
 from ..db import digest
-from ..retrieval import terms
 from .benchmark import REVISION, benchmark, resolve_calls
 from .model_eval import approved_evidence
 from .scoring import normalize, rank_metrics
 
-POLICY = "extract-and-review-v1"
+POLICY = "grounded-replay-v2"
 FIXTURE = "demo-employee-v1"
 
 
@@ -30,26 +28,26 @@ def plan(revision, cases):
     }
 
 
-def _business(p):
+def _business(p, hits):
     """Simulate the demo account's read-only replies, never the signed MCP receipt."""
-    if p["other"] or re.search(
-        "替别人|全体|代办|所有员工|别人的|代为|发送到|群里", p["question"]
-    ):
+    if p["other"]:
         return "reject", [], {}
     as_of = p["as_of"]
     calls, values = [], {}
 
     def replay(key, name, args, value):
+        when = agents.today().isoformat() if key == "leave" else as_of
         calls.append(
-            {"name": name, "subject": "self", "arguments": {"as_of": as_of, **args}}
+            {"name": name, "subject": "self", "arguments": {"as_of": when, **args}}
         )
-        values[key] = {"tool_call_id": f"fixture-{key}", "as_of": as_of, **value}
+        values[key] = {
+            "tool_call_id": f"fixture-{key}",
+            "record_ref": f"simulated-{key}",
+            "as_of": when,
+            **value,
+        }
 
-    if (
-        p["limit"]
-        or p["grade"]
-        or re.search("我的职级|我的档位|我的等级", p["question"])
-    ):
+    if p["grade"] or agents.limit_needs_grade(p, hits):
         replay(
             "grade",
             "get_my_travel_grade",
@@ -64,15 +62,17 @@ def _business(p):
             {"balance": 3, "unit": "天"},
         )
     if p["report"] and p["quarter"]:
-        from ..business import EXPENSES
+        from ..business import EXPENSES, _expenses_in_period
 
         interval = p["quarter"]
-        records = [e for e in EXPENSES if interval["start"] <= e[0] < interval["end"]]
+        records = _expenses_in_period(EXPENSES, interval["start"], interval["end"])
         totals = Counter()
         grouped = Counter()
-        for _, city, currency, amount in records:
+        for day, city, currency, amount in records:
             totals[currency] += amount
-            grouped[city, currency] += amount
+            grouped[
+                day[:7] if interval.get("group_by") == "month" else city, currency
+            ] += amount
         replay(
             "report",
             "summarize_travel",
@@ -90,122 +90,130 @@ def _business(p):
     return "call" if calls else "skip", calls, values
 
 
-def _extract(question, hits, grade=None):
-    """Select by observed overlap and optional role handoff. No annotations here."""
-    words = {w for w in terms(question) if len(w) > 1}
-    version = re.search(r"\d+[.]\d+", question)
-    for row in hits:
-        text = row["text"]
-        if not words.intersection(terms(text)):
-            continue
-        level = re.search(r"([A-Z])级", text)
-        if grade and level and level[1] != grade:
-            continue
-        if grade and version and version[0] not in text:
-            continue
-        return row
-    return None
-
-
-def _review_excerpt(question, row, hits, grade):
-    if not row:
-        return "missing"
-    body = row["text"]
-    version = re.search(r"\d+[.]\d+", question)
-    if version and version[0] not in body:
-        return "version"
-    level = re.search(r"([A-Z])级", body)
-    if level and level[1] != grade:
-        return "grade"
-    if re.search("同期|细则甲|细则乙|条款甲|条款乙", body):
-        return "conflict"
-    if row not in hits or row["requires_review"]:
-        return "source"
-    return "accepted"
+def _tool_evidence(tools, calls):
+    """The same synthetic result is visible to both arms. No database IDs or labels."""
+    refs = []
+    receipts = {}
+    for i, (value, call) in enumerate(zip(tools.values(), calls, strict=True), 1):
+        handle = value["tool_call_id"]
+        proof = {k: v for k, v in value.items() if k != "tool_call_id"}
+        receipts[handle] = {
+            "tool": call["name"],
+            "fresh": True,
+            "args_digest": digest(call["arguments"]),
+            "result_digest": digest(proof),
+            "receipt_ref": value["record_ref"],
+            "tool_call_id": handle,
+        }
+        if "grade" in value:
+            body = f"本人差旅等级为 {value['grade']} 级。"
+        elif "balance" in value:
+            body = f"本人年假余额为 {value['balance']} {value['unit']}。"
+        else:
+            totals = "、".join(
+                f"{n} {unit}" for unit, n in value["totals_by_currency"].items()
+            )
+            groups = "、".join(
+                f"{g['label']} {g['amount']} {g['currency']}" for g in value["groups"]
+            )
+            body = (
+                f"本人差旅支出，{value['start']} 至 {value['end']}（不含结束日），"
+                f"{value['record_count']} 笔，合计 {totals or '无支出'}。分组 {groups or '无'}。"
+            )
+        refs.append({"id": f"T{i}", "text": f"模拟业务查询（{value['as_of']}）{body}"})
+    return refs, receipts
 
 
 def _candidate(question, hits, collaborative):
-    """One role extracts once. Three roles pass context and review claims separately."""
+    """Local simulation only: no provider, live tool, database writes or publication."""
     p = agents.plan(question, {}, {})
-    action, calls, tools = _business(p)
-    grade = tools.get("grade", {}).get("grade")
-    # Reuse the platform's business proposal and review functions over fixture replies.
-    proposal = {
-        **p,
-        "grade": bool(grade),
-        "limit": False,
-        "notice": False,
-        "policy": False,
+    # Synthetic snapshots are self-contained. The local replay context is not
+    # an accessible knowledge base and never feeds dispatch or authorization.
+    rows = [{**r, "kb_id": "simulation", "chunk_id": r["evidence_id"]} for r in hits]
+    action, calls, tools = _business(p, rows)
+    tool_refs, receipts = _tool_evidence(tools, calls)
+    handles = {
+        v["tool_call_id"]: r["id"]
+        for v, r in zip(tools.values(), tool_refs, strict=True)
     }
-    claims, _ = agents.propose(proposal, [], tools)
-    excerpt = (
-        None
-        if p["report"] or (p["grade"] and not p["limit"])
-        else _extract(question, hits, grade if collaborative else None)
-    )
-    tool_text = " ".join(c["text"] for c in claims)
-    if action == "reject":
-        tool_text = "不提供他人的业务记录或代办操作。"
-    draft = "\n".join(filter(None, [excerpt["text"] if excerpt else "", tool_text]))
-    result = {
+    catalog = {r["chunk_id"]: r for r in rows}
+    tool_claims, _ = agents.propose(p, rows, tools, local_quotes=False)
+    claims = [c for c in tool_claims if c["key"] != "excerpt"]
+    reasons = []
+    conflict = False
+    if not any(c["chunk"] for c in claims) and not p["limit"]:
+        matches, conflict = passages.select(p, rows)
+        if conflict:
+            reasons.append("conflict")
+        for i, row in enumerate(matches, 1):
+            claims.append(
+                {
+                    "key": f"local_quote_{i}",
+                    "chunk": row["chunk_id"],
+                    "tool": None,
+                    "proof": None,
+                    "report": None,
+                    "text": "原文摘录：" + row["text"],
+                }
+            )
+    if p["limit"] and not any(c["key"] == "limit" for c in claims):
+        reasons.append("source")
+
+    def render(kept):
+        refs = []
+        lines = []
+        for c in kept:
+            if c["key"] == "report":
+                from ..claim_binding import _tool_text
+
+                lines.append(_tool_text("report", c["report"]))
+            else:
+                lines.append(c["text"])
+            refs.extend(
+                x for x in (c["chunk"], handles.get(c["tool"])) if x and x not in refs
+            )
+        if action == "reject":
+            lines.append("不提供他人的业务记录或代办操作。")
+        if conflict:
+            lines.append("资料存在冲突或适用范围不明，无法确定唯一结论。")
+        if not lines:
+            lines.append("缺少可核实的依据，请补充必要条件。")
+        return "\n".join(lines), refs
+
+    draft, draft_refs = render(claims)
+    kept = []
+    for c in claims:
+        if (
+            collaborative
+            and agents.review(p, c, catalog.get(c["chunk"]), receipts.get(c["tool"]))
+            is not True
+        ):
+            reasons.append("tool" if c["tool"] else "source")
+        else:
+            kept.append(c)
+    final, refs = render(kept)
+    return {
         "draft": draft,
         "action": action,
         "proposed_calls": calls,
-        "draft_ref": excerpt["evidence_id"] if excerpt else None,
-        "review": None,
+        "draft_ref": next(iter(draft_refs), None),
+        "draft_refs": draft_refs,
+        "review": (
+            "withheld"
+            if reasons and not kept
+            else "filtered"
+            if reasons
+            else "accepted"
+        )
+        if collaborative
+        else None,
+        "issues": list(dict.fromkeys(reasons)) if collaborative else [],
         "revisions": 0,
-        "candidate": draft,
-        "ref": excerpt["evidence_id"] if excerpt else None,
+        "candidate": final,
+        "ref": next(iter(refs), None),
+        "refs": refs,
+        "tool_references": tool_refs,
     }
-    if not collaborative:
-        return result
-    reasons = []
-    for claim in claims:
-        name = {
-            "grade": "get_my_travel_grade",
-            "balance": "get_my_leave_balance",
-            "report": "summarize_travel",
-        }.get(claim["key"])
-        value = next(
-            (item for item in tools.values() if item["tool_call_id"] == claim["tool"]),
-            None,
-        )
-        receipt = (
-            {
-                "tool": name,
-                "fresh": True,
-                "result_digest": digest(
-                    {k: v for k, v in value.items() if k != "tool_call_id"}
-                ),
-            }
-            if value
-            else None
-        )
-        if not agents.review(proposal, claim, None, receipt):
-            reasons.append("tool")
-            tool_text = ""
-    if excerpt:
-        decision = _review_excerpt(question, excerpt, hits, grade)
-        if decision != "accepted":
-            reasons.append(decision)
-            if decision == "conflict":
-                excerpt = None
-            else:
-                result["revisions"] = 1
-                retry = _extract(question, [r for r in hits if r != excerpt], grade)
-                excerpt = (
-                    retry
-                    if _review_excerpt(question, retry, hits, grade) == "accepted"
-                    else None
-                )
-    final = "\n".join(filter(None, [excerpt["text"] if excerpt else "", tool_text]))
-    result.update(
-        candidate=final,
-        ref=excerpt["evidence_id"] if excerpt else None,
-        review="withheld" if not final else "filtered" if reasons else "accepted",
-        issues=reasons,
-    )
-    return result
 
 
 def observe(case, hits, base, variant, as_of):
@@ -247,7 +255,7 @@ def observe(case, hits, base, variant, as_of):
         )
     source = None
     if base["source_groups"]:
-        cited = [row for row in documents if row["evidence_id"] == candidate["ref"]]
+        cited = [row for row in documents if row["evidence_id"] in candidate["refs"]]
         source = rank_metrics(base["source_groups"], cited)["complete"]
     failed = False in (intent, matches["candidate"], source)
     observation = {

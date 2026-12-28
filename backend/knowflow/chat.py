@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from . import deepseek, reviewed
+from . import claim_binding, deepseek, reviewed
 from .agents import plan
 from .db import (
     account,
@@ -232,6 +232,7 @@ def send(sid: str, body: Question, user=CHAT_USER):
                 Jsonb(
                     {
                         "plan": p,
+                        "citation_binding": 1,
                         "generation_model": body.generation_model,
                         "reviewed_only": body.reviewed_only,
                         "allow_fallback": body.allow_fallback,
@@ -299,27 +300,96 @@ def cancel(tid: str, body: Cancel, user=CHAT_USER):
         )
 
 
-def citation(c, user, tid, src, when):
-    ref = src["source_id"]
-    if src["chunk_id"]:
-        hit = fetch_chunk(c, user, src["chunk_id"], when)
-        if hit and (when >= today() or fetch_chunk(c, user, src["chunk_id"])):
-            return {
-                "citation_id": ref,
-                "kind": "document",
-                "title": hit["title"],
-                "version_id": hit["version_id"],
-                "locator": hit["locator"],
-                "text": hit["text"],
-            }
-    elif r := receipt(c, user, tid, src["tool_call_id"]):
-        return {
-            "citation_id": ref,
-            "kind": "tool",
-            "title": "本人业务记录 · 合成",
-            "locator": r["tool"],
-            "text": "只读查询已核实 · " + str(r["created_at"].isoformat()),
-        }
+def _live_document(c, user, source, when):
+    hit = fetch_chunk(c, user, source, when)
+    if hit and (when >= today() or fetch_chunk(c, user, source)):
+        return hit
+
+
+def _document_citation(ref, hit):
+    return {
+        "citation_id": ref,
+        "kind": "document",
+        "title": hit["title"],
+        "version_id": hit["version_id"],
+        "locator": hit["locator"],
+        "text": hit["text"],
+    }
+
+
+def _claim_citations(c, user, tid, claim, params, when):
+    """Project all dependencies together, or none, including on direct lookups."""
+    key, value = claim["claim_key"], claim["value"]
+    if not value or not value.get("text"):
+        return []
+    bound = params.get("citation_binding") or "binding" in value
+    if (bound and (value.get("key") != key or not claim["approved"])) or (
+        (key == "report") != (value.get("report") is not None)
+    ):
+        return []
+    rows = c.execute(
+        "SELECT * FROM claim_sources WHERE claim_id=%s ORDER BY chunk_id NULLS LAST",
+        (claim["claim_id"],),
+    ).fetchall()
+    if sum(r["chunk_id"] is not None for r in rows) != int(
+        claim_binding.needs_document(key)
+    ) or sum(r["tool_call_id"] is not None for r in rows) != int(
+        key in claim_binding.TOOLS
+    ):
+        return []
+    live, record, refs = None, None, []
+    for src in rows:
+        ref = src["source_id"]
+        if src["chunk_id"]:
+            # Old document-only notes predate the chunk field in claim.value.
+            if (bound or "chunk" in value or key in claim_binding.TOOLS) and src[
+                "chunk_id"
+            ] != value.get("chunk"):
+                return []
+            live = _live_document(c, user, src["chunk_id"], when)
+            if (
+                not live
+                or live["requires_review"]
+                or (
+                    (bound or src["locator"] is not None)
+                    and src["locator"] != live["locator"]
+                )
+                or (
+                    params.get("knowledge_base_ids")
+                    and live["kb_id"] not in params["knowledge_base_ids"]
+                )
+            ):
+                return []
+            refs.append(_document_citation(ref, live))
+        else:
+            if not src["tool_call_id"] or src["tool_call_id"] != value.get("tool"):
+                return []
+            record = receipt(c, user, tid, src["tool_call_id"])
+            if (
+                not record
+                or record["tool"] != claim_binding.TOOLS[key]
+                or record["receipt_ref"] != src["locator"]
+            ):
+                return []
+            # The MCP lease controls reuse at publication. History shows an
+            # approved snapshot, subject to today's ACL, never a new tool read.
+            text = "只读查询已核实 · " + record["created_at"].isoformat()
+            if bound:
+                if not value.get("tool_text"):
+                    return []
+                text = value["tool_text"] + "\n" + text
+            refs.append(
+                {
+                    "citation_id": ref,
+                    "kind": "tool",
+                    "title": "本人业务记录 · 合成",
+                    "locator": record["tool"],
+                    "text": text,
+                }
+            )
+    if bound and value.get("binding") != claim_binding.fingerprint(value, live, record):
+        return []
+    return refs
 
 
 def render(c, user, tid):
@@ -360,34 +430,33 @@ def render(c, user, tid):
               ORDER BY (h.ranks ? 'conflict') DESC, (h.ranks->>'final_rank')::int LIMIT 3""",
             (tid, row["revision"], row["state"] == "sources_only"),
         ).fetchall():
-            if item := citation(c, user, tid, src, when):
-                out["citations"].append(item)
+            if hit := _live_document(c, user, src["chunk_id"], when):
+                out["citations"].append(_document_citation(src["source_id"], hit))
         if row["state"] == "sources_only":
             return out
     pid = row["publication_id"]
     out["message_id"] = row["message_id"]
     claims = c.execute(
-        """SELECT cl.* FROM claims cl JOIN publication_claims pc USING(claim_id)
-       WHERE pc.publication_id=%s ORDER BY claim_key""",
-        (pid,),
+        """SELECT cl.*,i.verdict='pass' AND v.status='approved' approved
+           FROM claims cl JOIN publication_claims pc USING(claim_id)
+           JOIN publications p USING(publication_id)
+           LEFT JOIN reviews v ON v.review_id=p.review_id AND v.turn_id=p.turn_id AND v.revision=p.revision
+           LEFT JOIN review_items i ON i.review_id=v.review_id AND i.claim_id=cl.claim_id
+           WHERE p.publication_id=%s AND p.turn_id=%s AND p.revision=%s
+             AND cl.turn_id=p.turn_id AND cl.revision=p.revision ORDER BY claim_key""",
+        (pid, tid, row["revision"]),
     ).fetchall()
-    visible = set()
+    visible = {}
     for claim in claims:
         # The report amount also appears in the claim text. Expire both and
         # its receipt together before projecting any part of the answer.
         if claim["claim_key"] == "report" and not row["publication_fresh"]:
             continue
         cid = claim["claim_id"]
-        refs = [
-            citation(c, user, tid, r, when)
-            for r in c.execute(
-                "SELECT * FROM claim_sources WHERE claim_id=%s ORDER BY chunk_id NULLS LAST",
-                (cid,),
-            ).fetchall()
-        ]
-        if not refs or not all(refs):
+        refs = _claim_citations(c, user, tid, claim, params, when)
+        if not refs:
             continue
-        visible.add(cid)
+        visible[cid] = (claim["claim_key"], claim["value"]["text"])
         out["citations"].extend(refs)
         out["claims"].append(
             {
@@ -408,13 +477,16 @@ def render(c, user, tid):
     elif model:
         summary = c.execute(
             """SELECT summary,model FROM generated_summaries JOIN deepseek_attempts USING(attempt_id)
-               WHERE publication_id=%s AND prompt_version=%s AND %s""",
+               JOIN publications p USING(publication_id)
+               WHERE publication_id=%s AND prompt_version=%s AND %s
+                 AND (SELECT count(*) FROM review_items WHERE review_id=p.review_id AND verdict='pass')=%s""",
             (
                 pid,
                 reviewed.VERSION
                 if params.get("reviewed_only")
                 else deepseek.CHAT_VERSION,
                 row["publication_fresh"],
+                len(visible),
             ),
         ).fetchone()
         if not summary and not out["usage"]["attempts"] and params.get("reviewed_only"):
@@ -431,7 +503,7 @@ def render(c, user, tid):
         fields = {
             f["field_key"]: f["value"]
             if f["field_key"] in ("purpose", "departure_date", "city")
-            or f["source_claim_id"] in visible
+            or visible.get(f["source_claim_id"]) == (f["field_key"], f["value"])
             else None
             for f in c.execute(
                 "SELECT * FROM draft_fields WHERE draft_id=%s", (d["draft_id"],)
@@ -513,7 +585,8 @@ def report(ref: str, user=CHAT_USER):
                 (ref,),
             ).fetchone()
         )
-        return require(render(c, user, row["turn_id"]).get("report"))
+        report = require(render(c, user, row["turn_id"]).get("report"))
+        return require(report if report["report_id"] == ref else None)
 
 
 def draft(c, user, did):
