@@ -11,17 +11,24 @@ _SELF = re.compile(r"我(?!们|司|方)|本人|自己|个人|当前(?:用户|账
 _GRADE = re.compile(r"等级|级别|职级|档位|档次|[哪几]一?[级档]|什么[级档]")
 _PUBLIC = re.compile(
     r"制度|政策|规定|办法|流程|规则|定义|如何|怎么|在哪(?!一?[级档])|哪里|入口|时限"
-    r"|计算方法|权限|示例|模板|原文|参考|要求|规范|开票|发票|所需材料|操作手册"
+    r"|计算方法|权限|示例|模板|原文|参考|要求|规范|开票|发票|所需材料|哪些材料|什么材料|操作手册"
 )
 _NO_READ = re.compile(
     r"(?:只|仅)(?:需|要|想)?(?:看|查|问|读|参考|根据)?(?:制度|规定|政策|条文|文档|原文)"
-    r"|(?:不|不要|不用|无需|不必|禁止|别)(?:再)?(?:调用|查询?|读取|获取|核对|访问)"
+    r"|(?:不|不要|不用|无需|不必|禁止|别)(?:再|帮我|替我|给我|为我|直接|去){0,3}"
+    r"(?:调用|查询?|看|读取|获取|核对|访问|统计|汇总)"
 )
 
 
 def restricted(q):
     """Do not substitute the current account for a different or delegated subject."""
     q = re.sub(r"查(?:询|看)?(?:一下|下|一查)?|看(?:一下|下)", "查", q)
+    # A recipient of a reply is not the subject of the requested record.
+    q = re.sub(
+        r"(?:告诉|告知|念给)我(?!(?:的|自己|本人|们))|请(?:提供|列出|显示|核对|确认)",
+        "查",
+        q,
+    )
     return bool(
         re.search(
             r"同事|别人|他人|其他人|其他员工|全员|全体|部门|所有(?:人|员工)|团队|全公司|全组"
@@ -46,14 +53,15 @@ def clauses(q):
 
 
 def wants_grade(part):
-    if not _GRADE.search(part):
+    if not _GRADE.search(part) or re.search(r"[A-Za-z][级档]", part):
         return False
     if not TRAVEL.search(part) and not re.search(
         r"(?:我|本人|自己|个人)的?(?:当前|目前|现在)?(?:等级|级别|职级|档位|档次)", part
     ):
         return False
     if _PUBLIC.search(part) or re.search(
-        r"划分|分为|分几|有哪些|评定|认定|填写|需要.*[级档]|(?:各|不同)等?级", part
+        r"划分|分为|分几|有哪些|哪几种|哪几类|几种|评定|认定|填写|需要.*[级档]|(?:各|不同)等?级",
+        part,
     ):
         return False
     # "按我的等级查住宿" is a dependency. Only a separately requested
@@ -77,7 +85,8 @@ def wants_balance(part):
     if not ANNUAL.search(part) or _PUBLIC.search(part):
         return False
     if re.search(
-        r"结转|清零|计算|过期|每年|工龄|年限|折算|转赠|能否|审批|有效期|到期", part
+        r"结转|清零|计算|过期|每年|工龄|年限|折算|转赠|能否|保留|延期|顺延|累计|跨年|审批|有效期|到期",
+        part,
     ):
         return False
     return bool(

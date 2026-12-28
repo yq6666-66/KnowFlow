@@ -80,8 +80,16 @@ def _includes(question, label):
         re.escape(label) + r"(?!分站|二期|三期|新区|新港|分部|[A-Za-z0-9])", question
     ):
         return False
+    term = re.escape(label)
+    # Do not infer an active task from a cancelled or superseded mention.
     return not re.search(
-        r"(?:不是|不去|取消|不做|改离|不再|无需|不含|除外|非)" + re.escape(label),
+        r"(?:不(?:是|去|做|再|用|含|参加|参与|开展|执行|负责|前往|需要)?|无需|取消|改离|除外|非|放弃|暂停|停止)"
+        r"[^，,。；;？！?!]{0,6}"
+        + term
+        + r"|"
+        + term
+        + r"(?:的?(?:工作|任务|项目|行程))?(?:已|已经|被|现已|临时|不再)*"
+        r"(?:取消|停止|暂停|终止|改为|改成|改做|改去|改到|改至|延期|作废|除外|不做|不去|不参加|不开展)",
         question,
     )
 

@@ -84,6 +84,9 @@ def test_ambiguous_or_negative_rate_never_filled():
         "我去银湾港新区，潮汐观测，住三晚住宿标准？",
         "我去银湾港，开展潮汐观测二期，住三晚住宿标准？",
         "我去银湾港，不做潮汐观测，住三晚酒店多少钱？",
+        "我去银湾港，不参加潮汐观测，住三晚酒店多少钱？",
+        "我去银湾港，潮汐观测已取消，现在做消防巡检，住三晚酒店多少钱？",
+        "我去银湾港，潮汐观测任务改成消防巡检，住三晚酒店多少钱？",
     ):
         assert not lodging.needs_grade(agents.plan(q, {}, {}), [rate()])
     c = _candidate(TRIP, [rate(), rate(amount="290元/人/晚", i=2)], True)
@@ -185,3 +188,13 @@ def test_leave_and_policy_have_different_evidence():
     assert set(c["refs"]) == {"E1", "T1"}
     assert "双签" in c["candidate"] and "3 天" in c["candidate"]
     assert "审批" not in c["candidate"]
+
+
+def test_contradictory_obligations_are_not_published_together():
+    q = "声学探头是否可以外借？"
+    docs = [row("声学探头可以外借。", kb="it"), row("声学探头不可以外借。", 2, kb="it")]
+    p = agents.plan(q, {}, {})
+    assert passages.select(p, docs) == ([], True)
+    claims, pending = agents.propose(p, docs, {})
+    assert not claims and any("不同规定" in m for m in pending)
+    assert "冲突" in _candidate(q, docs, True)["candidate"]

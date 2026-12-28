@@ -113,7 +113,9 @@ def conflicting(items):
                 continue
             pattern = re.sub(r"\d+(?:\.\d+)?", "#", text)
             pattern = re.sub(
-                r"不允许|不得|禁止|允许|可以|不可|无需|需要|必须|须|需", "@", pattern
+                r"不允许|不可以|不需要|不得|禁止|允许|可以|不可|无需|需要|必须|须|需",
+                "@",
+                pattern,
             )
             if seen.setdefault(pattern, text) != text:
                 return True
