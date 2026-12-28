@@ -10,6 +10,9 @@ const web = join(root, 'web')
 const revision = 'ab472f51ce97b96da8b01582e7a0eae014b76813'
 const review = JSON.parse(readFileSync(join(root, 'docs', 'KF-016-Web资源声明.json')))
 if (review.revision !== revision) throw new Error('Review revision differs from the source baseline')
+// Both commit IDs point to this same immutable source tree. The public
+// history uses the repository's GitHub noreply identity.
+const sourceTree = '0ae103426649ebbeb67eb67d1be1722db6489ddc'
 const meta = 'da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93'
 const licenses = {
   react: ['19.3.1', 'LICENSE', meta],
@@ -25,9 +28,9 @@ const git = (...args) => execFileSync('git', args, { cwd: root })
 export function sourceFiles() {
   const files = new Map()
   const paths = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'src']
-  const names = git('ls-tree', '-r', '--name-only', revision, '--', ...paths.map(p => 'web/' + p))
+  const names = git('ls-tree', '-r', '--name-only', sourceTree, '--', ...paths.map(p => 'web/' + p))
   for (const name of names.toString().trim().split('\n')) {
-    files.set(name, git('cat-file', 'blob', revision + ':' + name))
+    files.set(name, git('cat-file', 'blob', sourceTree + ':' + name))
   }
   if (files.size !== 17) throw new Error('Unexpected source baseline')
   return files
@@ -75,7 +78,7 @@ export function authorizedSvgFiles() {
   const files = new Map()
   for (const [name, digest] of Object.entries(sha256)) {
     if (!/^(logo|mark|section-[0-4]|wave)\.svg$/.test(name)) throw new Error('Unexpected SVG: ' + name)
-    const data = git('cat-file', 'blob', revision + ':' + sourceDirectory + '/' + name)
+    const data = git('cat-file', 'blob', sourceTree + ':' + sourceDirectory + '/' + name)
     if (sha(data) !== digest) throw new Error('SVG authorization mismatch: ' + name)
     files.set(name, data)
   }
