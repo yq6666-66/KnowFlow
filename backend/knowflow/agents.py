@@ -187,7 +187,11 @@ def plan(question, fields, memory):
         "city": city,
         "nights": nights,
         "departure_date": departure,
-        "purpose": fields.get("purpose", memory.get("purpose") if follow else None),
+        "purpose": fields.get("purpose")
+        if fields.get("purpose") is not None
+        else memory.get("purpose")
+        if follow
+        else None,
         "notice": notice,
         "grade": grade,
         "ticket": ticket,
@@ -496,7 +500,13 @@ def propose(p, rows, tools):
         else:
             pending.append("本人等级尚未核实。")
     if p["leave"]:
-        if data := tools.get("leave"):
+        data = tools.get("leave")
+        if (
+            data
+            and type(data.get("balance")) in (int, float)
+            and data.get("unit") == "天"
+            and data.get("as_of") == today().isoformat()
+        ):
             add(
                 "balance",
                 f"截至 {data['as_of']}，本人年假余额为 {data['balance']} 天。实际休假须经审批。",
@@ -530,7 +540,7 @@ def propose(p, rows, tools):
             and not version
             and re.search("VPN|客户端|工单|升级", p["question"], re.IGNORECASE)
         ):
-            pending.append("请补充客户端版本。")
+            pending.append("请补充客户端版本。历史工单仅适用于所列版本和故障条件。")
         elif tickets := [
             ("历史工单记载：" + r["text"], r)
             for r in safe

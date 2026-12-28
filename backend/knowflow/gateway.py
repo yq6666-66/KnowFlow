@@ -101,6 +101,15 @@ def _invoke_bound(call, name, args):
         raise RuntimeError("MCP unavailable") from None
 
 
+def record_denial(conn, turn, decision):
+    """Associate a blocked tool plan with its turn, without arguments or source text."""
+    if any(step["action"] == "deny" for step in decision["steps"]):
+        reason = (
+            "subject_denied" if turn["params"]["plan"]["other"] else "permission_denied"
+        )
+        audit(conn, turn["owner_id"], "tool_denied", turn["turn_id"], reason)
+
+
 def call_tool(turn, task, name, args):
     call = uid()
     with db() as c:

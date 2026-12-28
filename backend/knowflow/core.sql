@@ -9,6 +9,26 @@ CREATE TABLE IF NOT EXISTS knowledge_bases(kb_id text PRIMARY KEY,name text NOT 
 CREATE TABLE IF NOT EXISTS access_rules(rule_id text PRIMARY KEY,kb_id text REFERENCES knowledge_bases,subject_type text CHECK(subject_type IN ('department','user')),subject_id text NOT NULL,action text NOT NULL,effect text CHECK(effect IN ('allow','deny')), UNIQUE(kb_id,subject_type,subject_id,action,effect));
 CREATE TABLE IF NOT EXISTS access_previews(preview_id text PRIMARY KEY,actor_id text REFERENCES users,version bigint,params jsonb,expires_at timestamptz DEFAULT now()+interval '5 minutes',change_id text UNIQUE);
 CREATE TABLE IF NOT EXISTS audit_events(event_id text PRIMARY KEY,actor_ref text,action text,target text,result text,created_at timestamptz DEFAULT now());
+CREATE TABLE IF NOT EXISTS audit_event_grants(
+    event_id text REFERENCES audit_events ON DELETE CASCADE,
+    user_id text REFERENCES users,
+    granted_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    revoked_at timestamptz,
+    PRIMARY KEY(event_id,user_id),
+    CHECK (expires_at > granted_at AND expires_at <= granted_at + interval '24 hours')
+);
+CREATE TABLE IF NOT EXISTS emergency_audit(
+    sequence_no bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id text NOT NULL UNIQUE,
+    actor_ref text NOT NULL,
+    action text NOT NULL CHECK (action IN ('revoke_preview','revoke','cleanup','disable','logout')),
+    target text NOT NULL,
+    result text NOT NULL,
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    replayed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS emergency_pending ON emergency_audit(sequence_no) WHERE replayed_at IS NULL;
 CREATE TABLE IF NOT EXISTS operation_requests(operation_id text PRIMARY KEY,actor_id text REFERENCES users,operation text,request_id text,args_digest text,status text DEFAULT 'accepted',result jsonb,created_at timestamptz DEFAULT now(),UNIQUE(actor_id,operation,request_id));
 CREATE TABLE IF NOT EXISTS config_versions(config_id text PRIMARY KEY,id text NOT NULL,name text NOT NULL,kind text NOT NULL,role text,version int,content text,parent_config_id text REFERENCES config_versions,UNIQUE(id,version));
 CREATE TABLE IF NOT EXISTS active_configs(id text PRIMARY KEY,config_id text REFERENCES config_versions);

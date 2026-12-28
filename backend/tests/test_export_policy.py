@@ -194,6 +194,13 @@ def test_workbook_denies_unapproved_sheet_formula_and_unauthorized_actor(
     assert a.put(url, json=decision(revision=2)).status_code == 200
     assert not any(decisions(PRO))
     assert c.execute("SELECT count(*) n FROM export_reviews").fetchone()["n"] == 3
+    assert c.execute(
+        "SELECT 1 FROM emergency_audit WHERE action='revoke' AND replayed_at IS NULL"
+    ).fetchone()
+    assert db.replay_emergency(c) == 0
+    monkeypatch.setenv("KF_AUDIT_OFF", "0")
+    assert db.replay_emergency(c) == 1
+    assert db.replay_emergency(c) == 0
     assert (
         c.execute(
             "SELECT count(*) n FROM audit_events WHERE action IN ('export_policy','revoke')"

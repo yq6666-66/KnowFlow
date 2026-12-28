@@ -8,7 +8,7 @@ from threading import Event
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import agents, deepseek, generation, planning, reviewed
+from . import agents, deepseek, gateway, generation, planning, reviewed
 from .db import account, audit, db, digest, scope_revision, uid
 from .retrieval import fetch_chunk
 
@@ -151,7 +151,7 @@ def publish(t, p, candidates, pending, task, start, external=None):
                 else None
             )
             record = receipt(c, actor, tid, tool) if tool else None
-            ok = reviewed.verified(p, candidate, live, record)
+            ok = reviewed.verified(p, candidate, live, record) is True
             c.execute(
                 "INSERT INTO claims VALUES(%s,%s,%s,%s,%s)",
                 (
@@ -360,9 +360,11 @@ def dispatch(t, repair=None):
     if repair:
         decision["repair"] = sorted(repair["keys"])
     t["_actions"] = [step["action"] for step in decision["steps"]]
+    retrieval_task = task
     with db() as c:
         guard(c, t)
         planning.save(c, t, decision)
+        gateway.record_denial(c, t, decision)
     task = start_task(t, "business")
     start = time.monotonic()
     if repair:
@@ -376,6 +378,20 @@ def dispatch(t, repair=None):
                 "回执待核" if any(not v for v in tools.values()) else "已核实回执"
             )
     with db() as c:
+        # Retain references to conflicting rows, never publish either amount
+        # as the answer. Reading a reference still checks current source ACLs.
+        if p.get("limit") and (grade := tools.get("grade")) and grade.get("grade"):
+            matches = {}
+            for hit in hits:
+                value = agents.table(hit, p["city"], grade["grade"])
+                if value is not None:
+                    matches.setdefault(value, hit["chunk_id"])
+            if len(matches) > 1:
+                c.execute(
+                    """UPDATE retrieval_hits SET ranks=ranks || '{"conflict":true}'::jsonb
+                    WHERE task_id=%s AND chunk_id=ANY(%s)""",
+                    (retrieval_task, list(matches.values())),
+                )
         complete(
             c,
             t,

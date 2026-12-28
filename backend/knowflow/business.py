@@ -16,6 +16,32 @@ EXPENSES = (
 )
 
 
+def _expenses_in_period(ledger, start, end):
+    """An optional fifth field identifies a charge across delivery retries.
+
+    Four-field legacy rows are separate charges, even when their values match.
+    Compare identities before filtering so a changed date cannot mask a conflict.
+    """
+    seen = {}
+    items = []
+    for row in ledger:
+        if len(row) not in (4, 5):
+            raise ValueError("invalid expense")
+        values = tuple(row[:4])
+        if len(row) == 5:
+            record_id = row[4]
+            if not isinstance(record_id, str) or not record_id.strip():
+                raise ValueError("invalid expense identifier")
+            if record_id in seen:
+                if seen[record_id] != values:
+                    raise ValueError("conflicting expense records")
+                continue
+            seen[record_id] = values
+        if start <= values[0] < end:
+            items.append(values)
+    return items
+
+
 def run(name, args, *, call=None):
     if os.getenv("KF_AUDIT_OFF") == "1":
         raise ValueError("audit unavailable")
@@ -53,7 +79,7 @@ def run(name, args, *, call=None):
                 <= 366
             ):
                 raise ValueError("period")
-            items = [e for e in EXPENSES if start <= e[0] < end]
+            items = _expenses_in_period(EXPENSES, start, end)
             grouping = args.get("group_by", "city")
             if grouping not in {"city", "month"}:
                 raise ValueError("group_by")

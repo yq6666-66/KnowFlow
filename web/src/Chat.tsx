@@ -134,9 +134,16 @@ function Draft({ turn, close, reload }: { turn: Row; close: () => void; reload: 
     return field || '待补充'
   }
   const [purpose, edit] = useState<string>()
+  const [source, showSource] = useState('')
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const editVersion = useRef(0)
+  const [acknowledged, acknowledge] = useState<Row>()
+  const current = draft && acknowledged && acknowledged.draft_revision > draft.draft_revision
+    ? acknowledged
+    : draft
   const [confirm, ask] = useState(false)
   const [saved, setSaved] = useState(false)
-  const dirty = purpose !== undefined && purpose !== (draft?.fields.purpose || '')
+  const dirty = purpose !== undefined && purpose !== (current?.fields.purpose || '')
   function leave() {
     if (!action.busy || action.error?.requestId) {
       if (dirty) ask(true)
@@ -153,21 +160,24 @@ function Draft({ turn, close, reload }: { turn: Row; close: () => void; reload: 
     return () => window.removeEventListener('beforeunload', guard)
   }, [dirty])
   function save(exit = false) {
-    if (!draft || !purpose?.trim()) return
+    if (!current || !purpose?.trim()) return
+    const sentVersion = editVersion.current
     action.run(
       () =>
         write(
           endpoint,
           {
             turn_id: turn.turn_id,
-            expected_draft_revision: draft.draft_revision,
+            expected_draft_revision: current.draft_revision,
             fields: { purpose: purpose.trim() },
           },
           'PATCH',
         ),
-      () => {
+      (receipt) => {
+        acknowledge(receipt)
         reload()
         result.reload()
+        if (sentVersion !== editVersion.current) return
         setSaved(true)
         edit(undefined)
         if (exit) close()
@@ -178,13 +188,14 @@ function Draft({ turn, close, reload }: { turn: Row; close: () => void; reload: 
     )
   }
   return (
+    <>
     <Dialog side title="差旅申请草稿" close={leave}>
       <Load state={result} />
-      {draft && (
+      {draft && current && (
         <>
           <div className="between">
             <Badge value={dirty ? 'pending' : 'info'}>
-              {dirty ? '未保存' : '修订 ' + draft.draft_revision}
+              {dirty ? '未保存' : '修订 ' + current.draft_revision}
             </Badge>
             <small>仅保存草稿，不提交审批</small>
           </div>
@@ -210,16 +221,25 @@ function Draft({ turn, close, reload }: { turn: Row; close: () => void; reload: 
           )}
           <Field name="出差事由">
             <textarea
+              ref={editor}
               rows={5}
               maxLength={500}
               placeholder="请填写本次出差的工作安排"
-              value={purpose ?? draft.fields.purpose ?? ''}
+              value={purpose ?? current.fields.purpose ?? ''}
               onChange={(e) => {
+                editVersion.current++
                 edit(e.target.value)
                 setSaved(false)
               }}
             />
           </Field>
+          <div className="actions">
+            {turn.citations?.filter((item: Row) => item.kind === 'document').map((item: Row) => (
+              <button className="ghost" key={item.citation_id} onClick={() => showSource(item.citation_id)}>
+                查看原文 · {item.title}
+              </button>
+            ))}
+          </div>
           {action.error?.status === 409 && (
             <Note warn>
               草稿已有新版。当前已保存的事由为“{draft.fields.purpose || '未填写'}”。核对后可再次保存。
@@ -254,6 +274,13 @@ function Draft({ turn, close, reload }: { turn: Row; close: () => void; reload: 
         </>
       )}
     </Dialog>
+    {source && (
+      <Citation id={source} close={() => {
+        showSource('')
+        requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
+      }} />
+    )}
+    </>
   )
 }
 function FeedbackButtons({ id, text }: { id: string; text: string }) {

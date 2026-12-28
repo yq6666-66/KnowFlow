@@ -38,6 +38,7 @@ def health_summary():
               count(*) FILTER(WHERE state IN ('running','reviewing')) active,
               count(*) FILTER(WHERE deadline<now()) overdue,
               (SELECT count(*) FROM ingest_jobs WHERE status IN ('queued','processing')) ingest,
+              (SELECT count(*) FROM emergency_audit WHERE replayed_at IS NULL) audit_pending,
               (SELECT count(*) FROM deepseek_attempts WHERE reserved_micro>0) unconfirmed
             FROM turns WHERE state IN ('queued','running','reviewing')""").fetchone()
         return {

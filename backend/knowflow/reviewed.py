@@ -285,7 +285,7 @@ def compose(t, task, candidates, hits, receipt):
             cid, call = item["chunk"], item["tool"]
             hit = fetch_chunk(c, actor, cid, day) if cid else None
             proof = receipt(c, actor, tid, call) if call else None
-            if not verified(p, item, hit, proof):
+            if verified(p, item, hit, proof) is not True:
                 return [], {"status": "unverified_evidence"}
             if cid and not eligible(c, cid, primary, day):
                 if not item["key"].startswith("passage_"):

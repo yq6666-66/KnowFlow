@@ -1,6 +1,7 @@
 """Authorize every projection, including old answers, source links and drafts."""
 
 import os
+import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -172,8 +173,39 @@ def send(sid: str, body: Question, user=CHAT_USER):
         ):
             memory = None
         try:
+            question = body.question
+            # Only a direct reply to the last version clarification can inherit
+            # symptoms. Never replay a prior tool request or broaden its scope.
+            if not body.generation_model and re.fullmatch(
+                r"\s*(?:我的)?(?:客户端)?(?:版本)?(?:是|为)?\s*[vV]?\d+\.\d+(?:\.\d+)?[。.!！]?\s*",
+                question,
+            ):
+                previous = c.execute(
+                    """SELECT r.params, t.state, t.scope_revision FROM turns t
+                    JOIN turn_revisions r USING(turn_id,revision)
+                    WHERE t.session_id=%s AND t.created_at>now()-interval '30 days'
+                    ORDER BY t.created_at DESC LIMIT 1""",
+                    (sid,),
+                ).fetchone()
+                if (
+                    previous
+                    and previous["state"] == "sources_only"
+                    and previous["scope_revision"] == scope_revision(c)
+                    and previous["params"].get("knowledge_base_ids") == selected
+                ):
+                    last = previous["params"]["plan"]
+                    if (
+                        last.get("ticket")
+                        and not last.get("other")
+                        and not re.search(r"\d+\.\d+", last["question"])
+                        and not any(
+                            last.get(k)
+                            for k in ("leave", "report", "grade", "limit", "policy")
+                        )
+                    ):
+                        question = last["question"] + " " + question
             p = plan(
-                body.question,
+                question,
                 jsonable_encoder(body.trip_fields or {}),
                 dict(**memory["facts"], purpose=memory["purpose"]) if memory else {},
             )
@@ -321,15 +353,17 @@ def render(c, user, tid):
     if row["state"] not in ("published", "partial", "sources_only"):
         return out
     out["text"] = row["text"]
-    if row["state"] == "sources_only":
+    if row["state"] in ("sources_only", "partial"):
         for src in c.execute(
             """SELECT concat(a.task_id,'.',h.chunk_id) source_id,h.chunk_id FROM retrieval_hits h JOIN agent_tasks a USING(task_id)
-              WHERE a.turn_id=%s AND a.revision=%s ORDER BY (h.ranks->>'final_rank')::int LIMIT 3""",
-            (tid, row["revision"]),
+              WHERE a.turn_id=%s AND a.revision=%s AND (%s OR h.ranks ? 'conflict')
+              ORDER BY (h.ranks ? 'conflict') DESC, (h.ranks->>'final_rank')::int LIMIT 3""",
+            (tid, row["revision"], row["state"] == "sources_only"),
         ).fetchall():
             if item := citation(c, user, tid, src, when):
                 out["citations"].append(item)
-        return out
+        if row["state"] == "sources_only":
+            return out
     pid = row["publication_id"]
     out["message_id"] = row["message_id"]
     claims = c.execute(
@@ -367,6 +401,7 @@ def render(c, user, tid):
             out["report"] = dict(report_id=cid, **report)
     if not visible:
         out.pop("message_id", None)
+        out["citations"].clear()
         return dict(out, visibility="hidden", text="来源或访问范围已变化，请重新提问。")
     if len(visible) != len(claims):
         out.update(state="partial", text="部分来源已不可用。")
@@ -452,7 +487,8 @@ def get_source(ref: str, user=CHAT_USER):
             c.execute(
                 """SELECT cl.turn_id FROM claim_sources cs JOIN claims cl USING(claim_id) WHERE cs.source_id=%s
           UNION ALL SELECT t.turn_id FROM retrieval_hits h JOIN agent_tasks a USING(task_id) JOIN turns t ON a.turn_id=t.turn_id
-          JOIN sessions s ON s.session_id=t.session_id WHERE s.owner_id=%s AND concat(a.task_id,'.',h.chunk_id)=%s AND t.state='sources_only' LIMIT 1""",
+          JOIN sessions s ON s.session_id=t.session_id WHERE s.owner_id=%s AND concat(a.task_id,'.',h.chunk_id)=%s
+          AND (t.state='sources_only' OR (t.state='partial' AND h.ranks ? 'conflict')) LIMIT 1""",
                 (ref, user, ref),
             ).fetchone()
         )
@@ -543,7 +579,8 @@ def update(did: str, body: DraftEdit, user=CHAT_USER):
 
 
 @router.get("/traces/{ref}")
-def trace(ref: str, user=CHAT_USER):
+def trace(ref: str, principal=SIGNED_IN):
+    user = principal["user_id"]
     with db() as c:
         if "trace" not in account(c, user)["permissions"]:
             raise HTTPException(403)

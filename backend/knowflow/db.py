@@ -142,17 +142,46 @@ def current_user(request: Request):
         return account(c, r["user_id"])
 
 
+def replay_emergency(conn):
+    """One bounded batch, preserving original event IDs and event times."""
+    if os.getenv("KF_AUDIT_OFF") == "1":
+        return 0
+    return conn.execute("""
+        WITH pending AS (
+            SELECT * FROM emergency_audit WHERE replayed_at IS NULL
+            ORDER BY sequence_no LIMIT 100 FOR UPDATE SKIP LOCKED
+        ), replay AS (
+            INSERT INTO audit_events(event_id,actor_ref,action,target,result,created_at)
+            SELECT event_id,actor_ref,action,target,result,occurred_at FROM pending
+            RETURNING event_id
+        )
+        UPDATE emergency_audit SET replayed_at=clock_timestamp()
+        FROM replay WHERE emergency_audit.event_id=replay.event_id
+    """).rowcount
+
+
 def audit(conn, user_id, action, target, result="ok"):
-    if os.getenv("KF_AUDIT_OFF") == "1" and action not in (
-        "revoke",
-        "cleanup",
-        "disable",
-        "logout",
-    ):
+    emergency = action in ("revoke_preview", "revoke", "cleanup", "disable", "logout")
+    event = (uid(), user_id, action, str(target), result)
+    if os.getenv("KF_AUDIT_OFF") != "1":
+        try:
+            # A failed sink must not abort an enclosing revocation transaction.
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO audit_events(event_id,actor_ref,action,target,result) VALUES(%s,%s,%s,%s,%s)",
+                    event,
+                )
+                replay_emergency(conn)
+            return
+        except psycopg.Error as exc:
+            if not emergency:
+                raise HTTPException(503, "审计不可写，操作暂停") from exc
+    if not emergency:
         raise HTTPException(503, "审计不可写，操作暂停")
+    # A separate journal commits atomically with the emergency operation.
     conn.execute(
-        "INSERT INTO audit_events(event_id,actor_ref,action,target,result) VALUES(%s,%s,%s,%s,%s)",
-        (uid(), user_id, action, str(target), result),
+        "INSERT INTO emergency_audit(event_id,actor_ref,action,target,result) VALUES(%s,%s,%s,%s,%s)",
+        event,
     )
 
 

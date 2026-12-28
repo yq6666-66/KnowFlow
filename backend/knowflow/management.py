@@ -113,6 +113,29 @@ def operations_health(actor=ADMIN_USER):
     return health_summary()
 
 
+@router.get("/audit/events/{event_id}")
+def read_audit_event(event_id: str, user=SIGNED_IN):
+    """An explicit, unexpired per-event grant is required even for administrators."""
+    actor = user["user_id"]
+    with db() as c:
+        row = c.execute(
+            """SELECT e.event_id,e.actor_ref,e.action,e.target,e.result,e.created_at
+            FROM audit_event_grants g JOIN audit_events e USING(event_id)
+            WHERE g.event_id=%s AND g.user_id=%s AND g.revoked_at IS NULL
+              AND g.granted_at<=clock_timestamp() AND g.expires_at>clock_timestamp()
+              AND e.created_at>clock_timestamp()-interval '90 days'
+            FOR SHARE OF g,e""",
+            (event_id, actor),
+        ).fetchone()
+        # Never persist a raw request path supplied by an unauthorized reader.
+        audit(c, actor, "audit_read", digest(event_id), "ok" if row else "denied")
+    if not row:
+        raise HTTPException(404, "记录不可用")
+    row["actor_ref"] = digest(row["actor_ref"])
+    row["target"] = digest(row["target"])
+    return row
+
+
 @router.get("/generation/status")
 def generation_status(user=SIGNED_IN):
     from .deepseek import status
@@ -269,6 +292,34 @@ def mutate_rule(c, p):
         )
 
 
+def _access_impact(c, p):
+    """Bind a preview to each affected identity, including expiring memberships."""
+    ids = (
+        [p["subject_id"]]
+        if p["subject_type"] == "user"
+        else [
+            r["user_id"]
+            for r in c.execute(
+                """SELECT user_id FROM memberships WHERE department_id=%s
+                   AND valid_from<=now() AND (valid_to IS NULL OR valid_to>now())
+                   ORDER BY user_id""",
+                (p["subject_id"],),
+            )
+        ]
+    )
+    if not ids or any(i not in ACCOUNTS for i in ids):
+        return None
+
+    def rights():
+        return [allowed(c, i, p["kb_id"], p["action"]) for i in ids]
+
+    before = rights()
+    with c.transaction(force_rollback=True):
+        mutate_rule(c, p)
+        after = rights()
+    return digest([ids, before, after]), sum(before), sum(after)
+
+
 @router.post("/access/previews")
 def preview(body: Grant, actor=ADMIN_USER):
     with db() as c:
@@ -276,38 +327,24 @@ def preview(body: Grant, actor=ADMIN_USER):
         p = body.model_dump()
         if old := begin_op(c, actor, "preview", body.request_id, p):
             return old
-        ids = (
-            [body.subject_id]
-            if body.subject_type == "user"
-            else [
-                r["user_id"]
-                for r in c.execute(
-                    "SELECT user_id FROM memberships WHERE department_id=%s AND valid_from<=now() AND (valid_to IS NULL OR valid_to>now())",
-                    (body.subject_id,),
-                )
-            ]
-        )
-        if (
-            not ids
-            or any(i not in ACCOUNTS for i in ids)
-            or not c.execute(
-                "SELECT 1 FROM knowledge_bases WHERE kb_id=%s", (body.kb_id,)
-            ).fetchone()
-        ):
+        if not c.execute(
+            "SELECT 1 FROM knowledge_bases WHERE kb_id=%s", (body.kb_id,)
+        ).fetchone():
             raise HTTPException(404, "对象不可用")
-
-        def count():
-            return sum(allowed(c, i, body.kb_id, body.action) for i in ids)
-
-        before = count()
-        with c.transaction(force_rollback=True):
-            mutate_rule(c, p)
-            after = count()
+        impact = _access_impact(c, p)
+        if not impact:
+            raise HTTPException(404, "对象不可用")
+        p["impact_digest"], before, after = impact
         row = c.execute(
             "INSERT INTO access_previews(preview_id,actor_id,version,params) VALUES(%s,%s,%s,%s) RETURNING preview_id,expires_at",
             (uid(), actor, v, Jsonb(p)),
         ).fetchone()
-        audit(c, actor, "preview", row["preview_id"])
+        audit(
+            c,
+            actor,
+            "revoke_preview" if body.effect == "remove" else "preview",
+            row["preview_id"],
+        )
         return finish_op(
             c,
             actor,
@@ -343,6 +380,9 @@ def change(body: Apply, actor=ADMIN_USER):
         if not row or rev != body.scope_revision or row["version"] != rev:
             raise HTTPException(409, "预览已失效，请重新核对")
         p = row["params"]
+        impact = _access_impact(c, p)
+        if not impact or impact[0] != p.get("impact_digest"):
+            raise HTTPException(409, "成员或授权范围已变化，请重新预览")
         mutate_rule(c, p)
         cid = uid()
         c.execute(

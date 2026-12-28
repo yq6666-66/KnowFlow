@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -149,6 +150,22 @@ def _synthetic(entries):
 
 
 def _freeze(conn, dataset_id, cases):
+    # A new feedback case and a manual freeze must not race each other's check.
+    conn.execute("SELECT pg_advisory_xact_lock(735769)")
+    is_feedback = (
+        conn.execute(
+            "SELECT purpose FROM datasets WHERE dataset_id=%s", (dataset_id,)
+        ).fetchone()["purpose"]
+        == "feedback"
+    )
+    for row in conn.execute(
+        """SELECT v.cases FROM dataset_versions v JOIN datasets d USING(dataset_id)
+        WHERE d.dataset_id<>%s AND (%s OR d.purpose='feedback')""",
+        (dataset_id, is_feedback),
+    ):
+        for item in cases:
+            if any(_same_case(item, prior) for prior in row["cases"]):
+                raise HTTPException(409, "与已冻结案例重复或近似，请复核来源后再处理。")
     current = conn.execute(
         """
         SELECT coalesce(max(version),0) AS latest FROM dataset_versions WHERE dataset_id=%s
@@ -170,6 +187,21 @@ def _freeze(conn, dataset_id, cases):
         "version": version,
         "case_count": len(cases),
     }
+
+
+def _same_case(item, prior):
+    """Flag close rewrites with matching evidence, preserving version differences."""
+    left, right = (
+        re.sub(r"[^\w.]", "", normalize(case["question"])) for case in (item, prior)
+    )
+    if left == right:
+        return True
+    if re.findall(r"\d+(?:\.\d+)?", left) != re.findall(r"\d+(?:\.\d+)?", right):
+        return False
+    evidence = {normalize(e) for e in item["expected_evidence"]}
+    return bool(
+        evidence.intersection(normalize(e) for e in prior["expected_evidence"])
+    ) and (SequenceMatcher(None, left, right, autojunk=False).ratio() >= 0.8)
 
 
 @router.get("/datasets")
@@ -347,6 +379,29 @@ def comparison(comparison_id: str, actor: Actor):
             "reason": "当前运行未提供完整可比的对照结果。",
             "paired": None,
         }
+        configs = [row["config_snapshot"] for row in rows]
+        if any(cfg != configs[0] for cfg in configs[1:]):
+            names = {
+                "embedding_profile": "向量模型",
+                "reranker_profile": "重排模型",
+                "generator": "生成模型",
+                "model_plan": "模型方案",
+                "agent_plan": "角色方案",
+                "versions": "资料版本",
+                "dataset_revision": "题集版本",
+                "scope_revision": "授权版本",
+            }
+            changes = [
+                names.get(key, key)
+                for key in sorted(set().union(*configs))
+                if any(
+                    (key in cfg, cfg.get(key))
+                    != (key in configs[0], configs[0].get(key))
+                    for cfg in configs[1:]
+                )
+            ]
+            result["reason"] = "、".join(changes) + "不一致，无法将差异归因于单一变量。"
+            return result
         if (
             experiment in {"models", "agents"}
             and len(rows) == 2
@@ -636,6 +691,16 @@ def decide(feedback_id: str, body: Decision, actor: Actor):
             if len(body.question or "") < 3 or len(body.evidence or "") < 2:
                 raise HTTPException(422, "请填写脱敏合成问题和可核对的标准证据短语。")
             entries = [CaseInput(question=body.question, evidence=body.evidence)]
+            # Serialize concurrent approvals of different corrections to one answer.
+            conn.execute(
+                "SELECT message_id FROM messages WHERE message_id=%s FOR UPDATE",
+                (current["message_id"],),
+            )
+            if conn.execute(
+                "SELECT 1 FROM feedback WHERE message_id=%s AND status='adopted'",
+                (current["message_id"],),
+            ).fetchone():
+                raise HTTPException(409, "该回答已有采纳记录，请复核同一案例的反馈。")
             dataset_id = uid()
             conn.execute(
                 """

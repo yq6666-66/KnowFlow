@@ -231,6 +231,7 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                 if sheet.row_dimensions[row_no].hidden:
                     continue
                 values = []
+                sources = set()
                 review = False
                 formula = False
                 for col, cell in enumerate(row, 1):
@@ -251,10 +252,12 @@ def _xlsx(data: bytes) -> Iterator[Passage]:
                         value, review = "单元格错误，待核实", True
                     if value is not None:
                         values.append(f"{get_column_letter(col)}{row_no}={value}")
+                        sources.add((r, c))
                 if not values:
                     continue
                 text = " | ".join(values)
-                if not header and len(values) > 1:
+                # A title merged across the sheet is still just one cell.
+                if not header and len(sources) > 1:
                     header = text
                     header_blocked = formula or review
                 locator = (
@@ -309,6 +312,12 @@ def _ocr(data: bytes, index: int) -> str:
     return result.stdout.decode("utf-8").strip()
 
 
+def _pdf_table_line(line: str) -> tuple[str, ...]:
+    """Limit continuation to explicit columns, never free-form prose."""
+    cells = tuple(s.strip() for s in line.strip().strip("|").split("|"))
+    return cells if len(cells) >= 2 and all(cells) else ()
+
+
 def _pdf(data: bytes) -> Iterator[Passage]:
     from pypdf import PdfReader
 
@@ -324,7 +333,9 @@ def _pdf(data: bytes) -> Iterator[Passage]:
     heading = re.compile(
         r"(?m)^(?=第[一二三四五六七八九十百零〇两\d]{1,8}[章节](?:[ \t　：:]|$))"
     )
+    previous_header = None
     for page_no, page in enumerate(pdf.pages, 1):
+        carry, previous_header = previous_header, None
         content = (page.extract_text() or "").strip()
         scanned = not content and bool(page.get("/Resources"))
         if scanned:
@@ -340,9 +351,27 @@ def _pdf(data: bytes) -> Iterator[Passage]:
                 if heading.match(body):
                     section = f"section:{page_no}:{index}"
                     label = body.splitlines()[0][:120]
+                lines = body.strip().splitlines()
+                locator = f"第 {page_no} 页"
+                if index == 0 and carry and not heading.match(body):
+                    header, width, origin = carry
+                    rows = [_pdf_table_line(line) for line in lines]
+                    if all(
+                        len(row) == width and re.fullmatch(r"\d+(?:\.\d+)?", row[-1])
+                        for row in rows
+                    ):
+                        body = header + "\n" + body.strip()
+                        locator += f" · 表头第 {origin} 页"
+                        previous_header = carry
+                if index:
+                    previous_header = None
+                # Only an explicit, unit-bearing header at the page boundary.
+                cells = _pdf_table_line(lines[-1])
+                if cells and re.search(r"[（(][^()（）]{1,30}[）)]$", cells[-1]):
+                    previous_header = (lines[-1], len(cells), page_no)
                 yield Passage(
                     body.strip(),
-                    f"第 {page_no} 页",
+                    locator,
                     scope_id=section,
                     scope_label=label,
                 )

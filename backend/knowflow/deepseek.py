@@ -95,8 +95,21 @@ def _ledger(c):
     return int(row["spent"]), int(row["held"])
 
 
+def _rates(model):
+    rates = RATES.get(model)
+    if (
+        isinstance(rates, tuple)
+        and len(rates) == 2
+        and all(type(n) is int and n > 0 for n in rates)
+    ):
+        return rates
+
+
 def _ceiling(model):
-    i, o = RATES[model]
+    rates = _rates(model)
+    if rates is None:
+        return None
+    i, o = rates
     return MAX_INPUT * i + MAX_OUTPUT * o
 
 
@@ -113,7 +126,9 @@ def status(model=None):
         reason = "审计不可用，已暂停外发。"
     elif os.getenv("KF_DEMO", "1") != "1" or os.getenv("KF_DRILL"):
         reason = "仅原文或故障演练模式下禁止外发。"
-    elif left < _ceiling(model or MODELS[0]):
+    elif (ceiling := _ceiling(model or MODELS[0])) is None:
+        reason = "缺少模型单价，无法预留额度，已暂停外发。"
+    elif left < ceiling:
         reason = "可用额度不足，已暂停外发。"
     return {
         "enabled": reason is None,
@@ -143,6 +158,8 @@ def _reserve(*, actor, model, purpose, request_id, scope_revision, task_id, body
         ).fetchone():
             return None, "duplicate"
         price = _ceiling(model)
+        if price is None:
+            return None, "price_unknown"
         if sum(_ledger(c)) + price > _limit():
             return None, "budget_exceeded"
         attempt = uid()
@@ -388,7 +405,10 @@ def _response(response, model, evidence, is_plan=False):
         and 0 <= pout <= MAX_OUTPUT
     ):
         return "usage_unknown", {}, None
-    cost = pin * RATES[model][0] + pout * RATES[model][1]
+    rates = _rates(model)
+    if rates is None:
+        return "price_unknown", {"prompt_tokens": pin, "completion_tokens": pout}, None
+    cost = pin * rates[0] + pout * rates[1]
     stats = {"prompt_tokens": pin, "completion_tokens": pout, "cost_cny": cost / 1e6}
     try:
         choice = obj["choices"][0]
@@ -467,9 +487,12 @@ def generate(
             if _request_window(c, task_id, evidence) < 1:
                 return {**base, "status": "insufficient_time"}
             if is_plan:
+                ceiling = _ceiling(model)
+                if ceiling is None:
+                    return {**base, "status": "price_unknown"}
                 if (
                     _request_window(c, task_id, evidence) < 12
-                    or sum(_ledger(c)) + 2 * _ceiling(model) > _limit()
+                    or sum(_ledger(c)) + 2 * ceiling > _limit()
                 ):
                     return {**base, "status": "insufficient_margin"}
                 body["messages"][0]["content"] = planning.SYSTEM
@@ -525,14 +548,15 @@ def generate(
             fields.pop("citation_ids", None)
         c.execute(
             """UPDATE deepseek_attempts SET status=%s,duration_ms=%s,prompt_tokens=%s,
-        completion_tokens=%s,estimated_micro=%s,reserved_micro=%s WHERE attempt_id=%s""",
+        completion_tokens=%s,estimated_micro=%s,
+        reserved_micro=CASE WHEN %s THEN reserved_micro ELSE 0 END WHERE attempt_id=%s""",
             (
                 state,
                 elapsed,
                 fields.get("prompt_tokens"),
                 fields.get("completion_tokens"),
                 cost,
-                _ceiling(model) if cost is None else 0,
+                cost is None,
                 attempt,
             ),
         )
@@ -570,13 +594,16 @@ def usage(c, tid):
           JOIN agent_tasks a USING(task_id) WHERE a.turn_id=%s ORDER BY d.created_at""",
         (tid,),
     ).fetchall()
-    known = rows and all(
-        r["cost_cny"] is not None and r["prompt_tokens"] is not None for r in rows
+    tokens_known = rows and all(
+        r["prompt_tokens"] is not None and r["completion_tokens"] is not None
+        for r in rows
     )
     return {
         "attempts": rows,
         "tokens": sum(r["prompt_tokens"] + r["completion_tokens"] for r in rows)
-        if known
+        if tokens_known
         else None,
-        "cost": float(sum(r["cost_cny"] for r in rows)) if known else None,
+        "cost": float(sum(r["cost_cny"] for r in rows))
+        if tokens_known and all(r["cost_cny"] is not None for r in rows)
+        else None,
     }
